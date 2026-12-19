@@ -766,10 +766,8 @@ mod imp {
                         return;
                     };
 
-                    for f in files.iter::<gio::File>() {
-                        if let Ok(file) = f {
-                            obj.open(&file, None, None);
-                        }
+                    for file in files.iter::<gio::File>().flatten() {
+                        obj.open(&file, None, None);
                     }
 
                     if files.n_items() > 0 {

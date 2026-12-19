@@ -36,6 +36,7 @@ jobs:
         run: |
           meson setup build \
             --prefix=/usr \
+            --buildtype=debug \
             -Ddocumentation=false \
             -Duser_doc=false \
             -Dnautilus=false \

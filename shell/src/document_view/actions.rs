@@ -930,10 +930,9 @@ impl imp::PpsDocumentView {
             self.split_view.set_show_sidebar(false);
         } else if let Some(win) = self.try_parent_window()
             && win.is_fullscreen()
+            && let Some(group) = win.dynamic_cast_ref::<gio::ActionGroup>()
         {
-            if let Some(group) = win.dynamic_cast_ref::<gio::ActionGroup>() {
-                group.change_action_state("fullscreen", &false.into());
-            }
+            group.change_action_state("fullscreen", &false.into());
         }
         self.view.grab_focus();
     }
