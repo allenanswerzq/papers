@@ -65,5 +65,7 @@ pub use crate::sidebar_layers::PpsSidebarLayers;
 pub use crate::sidebar_links::PpsSidebarLinks;
 pub use crate::sidebar_page::{PpsSidebarPage, PpsSidebarPageExt, PpsSidebarPageImpl};
 pub use crate::sidebar_thumbnails::PpsSidebarThumbnails;
+pub use crate::tab::PpsTab;
+pub use crate::tab_bar::PpsTabBar;
 pub use crate::thumbnail_item::PpsThumbnailItem;
 pub use crate::window::PpsWindow;

@@ -3,19 +3,32 @@ using Gtk 4.0;
 template $PpsPageSelector: Box {
   styles [
     "numeric",
+    "folio-page-selector",
   ]
 
   orientation: horizontal;
+  valign: center;
   sensitive: false;
+  can-focus: false;
+  focusable: false;
+
+  GestureClick {
+    propagation-phase: capture;
+    button: 1;
+    pressed => $entry_clicked() swapped;
+  }
 
   Entry entry {
     accessibility {
       label: _("Select page");
     }
 
+    can-focus: false;
+    focusable: false;
+    has-frame: false;
     max-width-chars: 0;
     width-chars: 3;
-    xalign: 0.9;
+    xalign: 1.0;
     activate => $activated() swapped;
 
     EventControllerScroll {
@@ -30,7 +43,7 @@ template $PpsPageSelector: Box {
 
   Label label {
     max-width-chars: 0;
-    width-chars: 5;
+    width-chars: 4;
     sensitive: false;
   }
 }

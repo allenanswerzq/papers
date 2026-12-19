@@ -47,6 +47,7 @@ mod imp {
             glib::set_application_name(&gettext("Document Viewer"));
             gtk::Window::set_default_icon_name(APP_ID);
 
+            crate::omarchy_theme::init();
             self.setup_actions();
         }
 
@@ -110,13 +111,10 @@ mod imp {
                 Some(files) => {
                     for arg in files {
                         let f = arg.to_string_lossy();
-
-                        if let Some(uri_dest) = self.parse_dest(&f) {
-                            dest = Some(uri_dest);
-                        }
+                        let file_dest = self.parse_dest(&f).or_else(|| dest.clone());
 
                         let f = gio::File::for_commandline_arg(arg);
-                        self.open_file_at_dest(&f, dest.as_ref(), mode);
+                        self.open_file_at_dest(&f, file_dest.as_ref(), mode);
                     }
                 }
             }
@@ -166,32 +164,15 @@ mod imp {
             mode: Option<WindowRunMode>,
         ) {
             let obj = self.obj();
-            let mut n_window = 0;
-            let mut window = None;
-            let uri = file.uri();
-
-            for w in obj
-                .windows()
-                .into_iter()
-                .filter_map(|w| w.downcast::<PpsWindow>().ok())
-            {
-                if w.is_empty() || w.uri().is_some_and(|u| u == uri) {
-                    window = Some(w.clone());
-                }
-
-                n_window += 1;
-            }
-
-            if n_window != 0 && window.is_none() {
-                // There are windows, but they hold a different document.
-                // Since we don't have security between documents, then
-                // spawn a new process! See:
-                // https://gitlab.gnome.org/GNOME/papers/-/issues/104
-                spawn(Some(file), dest, mode);
-                return;
-            }
-
-            let window = window.unwrap_or_default();
+            let window = obj
+                .active_window()
+                .and_downcast::<PpsWindow>()
+                .or_else(|| {
+                    obj.windows()
+                        .into_iter()
+                        .find_map(|w| w.downcast::<PpsWindow>().ok())
+                })
+                .unwrap_or_default();
 
             // We need to load uri before showing the window, so
             // we can restore window size without flickering
@@ -375,7 +356,19 @@ mod imp {
             obj.set_accels_for_action("app.quit", &["<Ctrl>Q"]);
 
             obj.set_accels_for_action("win.open", &["<Ctrl>O"]);
+            obj.set_accels_for_action("win.new-tab", &["<Ctrl>T"]);
             obj.set_accels_for_action("win.close", &["<Ctrl>W"]);
+            obj.set_accels_for_action("win.next-tab", &["<Ctrl>Tab", "<Ctrl>bracketright"]);
+            obj.set_accels_for_action(
+                "win.prev-tab",
+                &["<Ctrl><Shift>Tab", "<Ctrl>ISO_Left_Tab", "<Ctrl>bracketleft"],
+            );
+            for i in 0..9 {
+                let action = format!("win.select-tab({i})");
+                let accel = format!("<Alt>{}", i + 1);
+                obj.set_accels_for_action(&action, &[accel.as_str()]);
+            }
+            obj.set_accels_for_action("win.toggle-bar-position", &["<Ctrl><Shift>B"]);
             obj.set_accels_for_action("win.fullscreen", &["F11"]);
             obj.set_accels_for_action("win.night-mode", &["<Ctrl>I"]);
             obj.set_accels_for_action("win.presentation", &["F5", "<Shift>F5"]);

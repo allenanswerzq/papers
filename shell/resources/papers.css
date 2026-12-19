@@ -23,8 +23,7 @@ image.symbolic-circular {
 }
 
 pps-view:focus {
-    outline: 2px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
-    outline-offset: 2px;
+    outline: none;
 }
 
 pps-view {
@@ -35,23 +34,23 @@ pps-view.inverted {
     color: white;
 }
 
-@media (prefers-color-scheme: dark) {
-    /* FIXME: in dark mode, buttons background are not opaque and
-    they can not be overlaid properly over the document. This should be solved
-    in adwaita */
-    .zoom-overlay > button, .zoom-overlay > * > button, .box-circular {
-        background-color: rgb(from color-mix(in srgb, var(--window-bg-color) 92%, white 8%) r g b / 100%);
-    }
-    .box-circular.expanded > revealer > box > menubutton > button:hover,
-    .box-circular.expanded > button:hover {
-        background-color: rgb(from color-mix(in srgb, var(--window-bg-color) 85%, white 15%) r g b / 100%);
-    }
-}
-
 .box-circular {
     border-radius:9999px;
-    padding: 0px;
+    padding: 2px;
     margin-bottom:2px;
+    background-color: var(--omarchy-surface);
+    color: var(--omarchy-surface-fg);
+    border: 1px solid var(--omarchy-hairline);
+    box-shadow: 0 2px 10px var(--shade-color);
+}
+.box-circular button:hover,
+.box-circular menubutton > button:hover {
+    background-color: var(--omarchy-hover);
+}
+.box-circular button:checked,
+.box-circular menubutton > button:checked {
+    background-color: var(--omarchy-accent-tint);
+    color: var(--omarchy-accent);
 }
 .box-circular > revealer > box {
     padding: 3px;
@@ -304,4 +303,249 @@ window.pps-annotation-window textview {
 }
 .nobold-label {
     font-weight: normal;
+}
+
+/* Folio-inspired minimalist chrome with Omarchy live theme tokens */
+
+.folio-tab-bar {
+    background-color: var(--omarchy-bg);
+    padding: 8px 12px 6px 12px;
+    border-bottom: 1px solid var(--omarchy-hairline);
+}
+
+.folio-tab-badge {
+    background-color: var(--omarchy-blue);
+    color: var(--omarchy-badge-fg);
+    border-radius: 0;
+    padding: 0 6px;
+    min-height: var(--omarchy-tab-height);
+    font-size: var(--omarchy-font-size);
+    font-weight: 700;
+}
+
+.folio-tab-badge-count {
+    color: var(--omarchy-badge-fg);
+    font-weight: 700;
+}
+
+.folio-tab-strip {
+    padding: 0;
+}
+
+.folio-tab {
+    min-height: var(--omarchy-tab-height);
+    padding: 0 6px;
+    border-radius: 2px;
+    color: var(--omarchy-muted);
+    font-size: var(--omarchy-font-size);
+    font-weight: 400;
+}
+
+.folio-tab:hover {
+    background-color: var(--omarchy-tab-hover);
+    color: var(--omarchy-blue);
+}
+
+.folio-tab.active {
+    color: var(--omarchy-blue);
+    font-weight: 700;
+}
+
+.folio-tab-index {
+    margin-right: 1px;
+}
+
+.folio-tab-title {
+    margin-right: 2px;
+}
+
+button.folio-tab-close {
+    min-width: 14px;
+    min-height: 14px;
+    padding: 0;
+    margin-left: 4px;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--omarchy-muted);
+    box-shadow: none;
+    -gtk-icon-size: 10px;
+}
+
+button.folio-tab-close:hover {
+    background-color: var(--omarchy-tab-close-hover);
+    color: var(--omarchy-blue);
+}
+
+button.folio-tab-new {
+    min-width: var(--omarchy-tab-height);
+    min-height: var(--omarchy-tab-height);
+    padding: 0;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--omarchy-muted);
+    box-shadow: none;
+    -gtk-icon-size: 12px;
+}
+
+button.folio-tab-new:hover {
+    background-color: var(--omarchy-tab-hover);
+    color: var(--omarchy-blue);
+}
+
+.folio-status-bar {
+    background-color: var(--omarchy-bg);
+    color: var(--omarchy-fg);
+    min-height: var(--omarchy-bar-height);
+    padding: 2px 8px;
+}
+
+.folio-status-bar.bar-bottom {
+    border-top: 1px solid var(--omarchy-hairline);
+}
+
+.folio-status-bar.bar-top {
+    border-bottom: 1px solid var(--omarchy-hairline);
+}
+
+.folio-status-title {
+    font-size: var(--omarchy-font-size);
+    font-weight: 600;
+    color: var(--omarchy-bright-fg);
+    margin-left: 6px;
+    margin-right: 8px;
+}
+
+button.folio-icon-btn,
+menubutton.folio-icon-btn > button {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0 3px;
+    margin: 0;
+    border-radius: var(--omarchy-ctrl-radius);
+    color: var(--omarchy-secondary-fg);
+    background: transparent;
+    box-shadow: none;
+    -gtk-icon-size: 13px;
+}
+
+button.folio-icon-btn:hover,
+menubutton.folio-icon-btn > button:hover {
+    background-color: var(--omarchy-hover);
+    color: var(--omarchy-fg);
+}
+
+button.folio-icon-btn:checked,
+button.folio-icon-btn:active,
+menubutton.folio-icon-btn > button:checked,
+menubutton.folio-icon-btn > button:active {
+    background-color: var(--omarchy-accent-tint);
+    color: var(--omarchy-accent);
+}
+
+menubutton.folio-zoom-btn > button {
+    min-height: 22px;
+    min-width: 0;
+    padding: 0 6px;
+    margin: 0;
+    border-radius: var(--omarchy-ctrl-radius);
+    font-size: var(--omarchy-font-size-sm);
+    color: var(--omarchy-secondary-fg);
+    background: transparent;
+    box-shadow: none;
+}
+
+menubutton.folio-zoom-btn > button:hover {
+    background-color: var(--omarchy-hover);
+    color: var(--omarchy-fg);
+}
+
+menubutton.folio-zoom-btn > button:checked,
+menubutton.folio-zoom-btn > button:active {
+    background-color: var(--omarchy-accent-tint);
+    color: var(--omarchy-accent);
+}
+
+button.folio-help-btn {
+    min-width: 18px;
+    min-height: 18px;
+    padding: 0;
+    margin: 0 2px;
+    border-radius: 9999px;
+    font-size: var(--omarchy-font-size-xs);
+    font-weight: 600;
+    color: var(--omarchy-muted);
+    background: transparent;
+    border: 1px solid var(--omarchy-hairline);
+    box-shadow: none;
+}
+
+button.folio-help-btn:hover {
+    color: var(--omarchy-fg);
+    border-color: var(--omarchy-secondary-fg);
+    background-color: var(--omarchy-hover);
+}
+
+.folio-pill {
+    min-height: 18px;
+    padding: 0 6px;
+    margin: 0 3px;
+    border-radius: 3px;
+    font-weight: 600;
+}
+
+.folio-pill-tool {
+    background-color: var(--omarchy-accent-tint);
+    border: 1px solid var(--omarchy-accent-border);
+    color: var(--omarchy-accent);
+    font-size: var(--omarchy-font-size-xs);
+    letter-spacing: 0.4px;
+}
+
+.folio-pill-vim {
+    background-color: var(--omarchy-hover);
+    border: 1px solid var(--omarchy-hairline);
+    color: var(--omarchy-accent);
+    font-size: var(--omarchy-font-size-sm);
+    min-width: 18px;
+}
+
+.folio-page-selector {
+    margin: 0 4px;
+    padding: 0 4px;
+    border-radius: var(--omarchy-ctrl-radius);
+    font-size: var(--omarchy-font-size-sm);
+    color: var(--omarchy-secondary-fg);
+}
+
+.folio-page-selector:hover {
+    background-color: var(--omarchy-hover);
+    color: var(--omarchy-fg);
+}
+
+.folio-page-selector entry {
+    min-height: 20px;
+    padding: 0 2px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    color: var(--omarchy-bright-fg);
+    font-size: var(--omarchy-font-size-sm);
+}
+
+.folio-page-selector entry:focus-within {
+    background-color: var(--omarchy-surface);
+    border-radius: 3px;
+    outline: 1px solid var(--omarchy-accent-border);
+}
+
+.folio-page-selector label {
+    color: var(--omarchy-muted);
+    font-size: var(--omarchy-font-size-sm);
+    padding-left: 1px;
+}
+
+.folio-sidebar {
+    background-color: var(--omarchy-sidebar-bg);
+    border-right: 1px solid var(--omarchy-hairline);
 }

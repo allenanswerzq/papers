@@ -12,103 +12,41 @@ Gio.Settings default_settings {
 }
 
 template $PpsWindow: Adw.ApplicationWindow {
-  default-width: 600;
-  default-height: 600;
-  width-request: 360;
-  height-request: 360;
+  default-width: 900;
+  default-height: 700;
+  width-request: 260;
+  height-request: 240;
   notify::fullscreened => $window_fullscreened() swapped;
 
   content: Adw.ToastOverlay toast_overlay {
-    child: Adw.ViewStack stack {
+    child: Stack root_stack {
       hhomogeneous: false;
       vhomogeneous: false;
 
-      Adw.ViewStackPage {
-        name: "start";
+      StackPage {
+        name: "main";
 
-        child: Adw.ToolbarView {
-          [top]
-          Adw.HeaderBar {
-            [end]
-            MenuButton {
-              icon-name: "open-menu-symbolic";
-              tooltip-text: _("Main Menu");
-              menu-model: app_menu;
-              primary: true;
-            }
+        child: Box main_box {
+          orientation: vertical;
+          spacing: 0;
+
+          $PpsTabBar tab_bar {
+            tab-selected => $on_tab_selected() swapped;
+            tab-close-requested => $on_tab_close_requested() swapped;
+            new-tab-requested => $on_new_tab_requested() swapped;
           }
 
-          content: Adw.StatusPage {
-            icon-name: "x-office-document-symbolic";
-            title: _("Open a Document");
-            description: _("Drag and drop documents here");
-
-            child: Button open_button {
-              halign: center;
-              action-name: "win.open";
-              label: _("_Open…");
-              use-underline: true;
-              tooltip-text: C_("tooltip", "Open a Document");
-
-              styles [
-                "suggested-action",
-                "pill",
-              ]
-            };
-          };
+          Stack tabs_stack {
+            hexpand: true;
+            vexpand: true;
+            hhomogeneous: false;
+            vhomogeneous: false;
+            transition-type: none;
+          }
         };
       }
 
-      Adw.ViewStackPage {
-        name: "error";
-
-        child: Adw.ToolbarView {
-          [top]
-          Adw.HeaderBar {}
-
-          content: Adw.StatusPage error_page {
-            icon-name: "dialog-error-symbolic";
-            title: _("Unable to Open Document");
-
-            child: Button {
-              halign: center;
-              action-name: "win.open";
-              label: _("_Open Other File…");
-              use-underline: true;
-
-              styles [
-                "suggested-action",
-                "pill",
-              ]
-            };
-          };
-        };
-      }
-
-      Adw.ViewStackPage {
-        name: "password";
-
-        child: $PpsPasswordView password_view {
-          unlock => $password_view_unlock() swapped;
-          cancelled => $password_view_cancelled() swapped;
-        };
-      }
-
-      Adw.ViewStackPage {
-        name: "loader";
-
-        child: $PpsLoaderView loader_view {
-          cancel => $loader_view_cancelled() swapped;
-        };
-      }
-
-      Adw.ViewStackPage {
-        name: "document";
-
-        child: $PpsDocumentView document_view {};
-      }
-
-      Adw.ViewStackPage {
+      StackPage {
         name: "presentation";
 
         child: $PpsViewPresentation presentation {
@@ -137,23 +75,4 @@ Adw.AlertDialog error_alert {
   responses [
     close: _("_Close"),
   ]
-}
-
-menu app_menu {
-  section {
-    item {
-      label: _("_Keyboard Shortcuts");
-      action: "app.shortcuts";
-    }
-
-    item {
-      label: _("_Help");
-      action: "app.help";
-    }
-
-    item {
-      label: _("_About Document Viewer");
-      action: "app.about";
-    }
-  }
 }

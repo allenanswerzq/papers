@@ -1,0 +1,78 @@
+name: Release Fork
+
+on:
+  push:
+    tags:
+      - 'fork-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, clippy, test, and release (Arch x86_64)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build and test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git base-devel meson ninja pkgconf rust blueprint-compiler appstream \
+            glib2 glib2-devel gtk4 libadwaita poppler-glib exempi libarchive \
+            djvulibre libtiff libspelling gtksourceview5 libxml2 gettext dbus
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure safe git directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Configure Meson
+        run: |
+          meson setup build \
+            --prefix=/usr \
+            -Ddocumentation=false \
+            -Duser_doc=false \
+            -Dnautilus=false \
+            -Dpreviewer=false \
+            -Dthumbnailer=false \
+            -Dfile_tests=false \
+            -Dintrospection=disabled \
+            -Dsysprof=disabled
+
+      - name: Build
+        run: ninja -C build
+
+      - name: Clippy
+        run: ninja -C build cargo-clippy
+
+      - name: Test
+        run: dbus-run-session -- meson test -C build --print-errorlogs
+
+      - name: Package release tarball
+        id: pkg
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#fork-v}"
+          NAME="papers-fork-${VERSION}"
+          TARBALL="${NAME}-x86_64-linux.tar.gz"
+          rm -rf stage
+          install -Dm755 build/shell/src/papers "stage/${NAME}/bin/papers"
+          strip --strip-unneeded "stage/${NAME}/bin/papers"
+          readelf -d "stage/${NAME}/bin/papers" | grep -E 'NEEDED|RPATH|RUNPATH' || true
+          tar -C stage -czf "${TARBALL}" "${NAME}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+          ls -lh "${TARBALL}"
+          sha256sum "${TARBALL}"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Papers Fork ${{ steps.pkg.outputs.version }}
+          generate_release_notes: true
+          files: ${{ steps.pkg.outputs.tarball }}

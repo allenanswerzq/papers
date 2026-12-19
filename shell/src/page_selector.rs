@@ -1,6 +1,7 @@
 use crate::deps::*;
 
 use gdk::{ScrollDirection, ScrollEvent};
+use std::cell::Cell;
 
 mod imp {
     use super::*;
@@ -17,6 +18,7 @@ mod imp {
         pub(super) model: RefCell<Option<DocumentModel>>,
         pub(super) document_notify_handler: RefCell<Option<SignalHandlerId>>,
         pub(super) page_changed_handler: RefCell<Option<SignalHandlerId>>,
+        pub(super) editing: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -46,6 +48,23 @@ mod imp {
                 .first_child()
                 .unwrap()
                 .set_direction(gtk::TextDirection::Ltr);
+
+            let key_controller = gtk::EventControllerKey::new();
+            key_controller.connect_key_pressed(glib::clone!(
+                #[weak(rename_to = imp)]
+                self,
+                #[upgrade_or]
+                glib::Propagation::Proceed,
+                move |_, keyval, _, _| {
+                    if keyval == gdk::Key::Escape {
+                        imp.end_edit(true);
+                        imp.obj().emit_by_name::<()>("finish-edit", &[]);
+                        return glib::Propagation::Stop;
+                    }
+                    glib::Propagation::Proceed
+                }
+            ));
+            self.entry.add_controller(key_controller);
         }
 
         fn signals() -> &'static [Signal] {
@@ -56,6 +75,7 @@ mod imp {
                         .param_types([papers_document::Link::static_type()])
                         .run_last()
                         .build(),
+                    Signal::builder("finish-edit").run_last().build(),
                 ]
             })
         }
@@ -65,12 +85,19 @@ mod imp {
 
     impl WidgetImpl for PpsPageSelector {
         fn grab_focus(&self) -> bool {
-            self.entry.grab_focus()
+            self.begin_edit()
         }
     }
 
     #[gtk::template_callbacks]
     impl PpsPageSelector {
+        #[template_callback]
+        fn entry_clicked(&self, _: i32, _: f64, _: f64, gesture: &gtk::GestureClick) {
+            if !self.editing.get() && self.begin_edit() {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+            }
+        }
+
         #[template_callback]
         fn activated(&self) {
             let Some(model) = self.model() else {
@@ -96,6 +123,9 @@ mod imp {
             if current_page == model.page() {
                 self.set_current_page(current_page);
             }
+
+            self.end_edit(false);
+            self.obj().emit_by_name::<()>("finish-edit", &[]);
         }
 
         #[template_callback]
@@ -133,16 +163,40 @@ mod imp {
 
         #[template_callback]
         fn focused_out(&self) {
-            if let Some(model) = self.model() {
-                self.set_current_page(model.page());
-            }
-
-            EntryExt::set_alignment(&self.entry.get(), 0.9);
-            self.update_max_width();
+            self.end_edit(true);
         }
     }
 
     impl PpsPageSelector {
+        fn begin_edit(&self) -> bool {
+            if !self.obj().is_sensitive() {
+                return false;
+            }
+            self.editing.set(true);
+            self.obj().add_css_class("editing");
+            self.entry.set_can_focus(true);
+            self.entry.set_focusable(true);
+            let focused = self.entry.grab_focus();
+            if focused {
+                self.entry.select_region(0, -1);
+            }
+            focused
+        }
+
+        fn end_edit(&self, restore_page: bool) {
+            let was_editing = self.editing.replace(false);
+            self.obj().remove_css_class("editing");
+            if restore_page && let Some(model) = self.model() {
+                self.set_current_page(model.page());
+            }
+            self.entry.set_can_focus(false);
+            self.entry.set_focusable(false);
+            EntryExt::set_alignment(&self.entry.get(), 1.0);
+            if was_editing {
+                self.update_max_width();
+            }
+        }
+
         fn model(&self) -> Option<DocumentModel> {
             self.model.borrow().clone()
         }
@@ -237,18 +291,9 @@ mod imp {
                 let n_pages = document.n_pages();
 
                 let label_text = if self.show_page_number_in_pages_label(page) {
-                    formatx!(
-                        // Translators: Do NOT translate the content between
-                        // '{' and '}' they are variable names. Changing their
-                        // order is possible
-                        gettext("({pagenum} of {totalpages})"),
-                        pagenum = page + 1,
-                        totalpages = n_pages,
-                    )
-                    .expect("Wrong format in translated string")
+                    format!(" ({}/{})", page + 1, n_pages)
                 } else {
-                    // Translators: the placeholder is the total amount of pages
-                    formatx!(gettext("of {}"), n_pages).expect("Wrong format in translated string")
+                    format!("/ {n_pages}")
                 };
 
                 self.label.set_text(&label_text);
@@ -264,22 +309,9 @@ mod imp {
             let max_page_numeric_label = format!("{n_pages}").len() as i32;
 
             let max_label_len = if document.has_text_page_labels() {
-                formatx!(
-                    // Translators: Do NOT translate the content between
-                    // '{' and '}' they are variable names. Changing their
-                    // order is possible
-                    gettext("({pagenum} of {totalpages})"),
-                    pagenum = n_pages,
-                    totalpages = n_pages,
-                )
-                .expect("Wrong format in translated string")
-                .len()
-                    - 2
+                format!(" ({n_pages}/{n_pages})").len()
             } else {
-                // Translators: the placeholder is the total amount of pages
-                formatx!(gettext("of {}"), n_pages)
-                    .expect("Wrong format in translated string")
-                    .len()
+                format!("/ {n_pages}").len()
             } as i32;
 
             self.label.set_width_chars(max_label_len);

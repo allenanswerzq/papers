@@ -3,55 +3,50 @@ using Adw 1;
 
 Adw.ShortcutsDialog shortcuts_dialog {
   Adw.ShortcutsSection {
-    title: C_("shortcut window", "File");
+    title: C_("shortcut window", "Navigation (Vim)");
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Open Document");
-      action-name: "win.open";
+      title: C_("shortcut window", "Scroll Down / Up / Left / Right");
+      subtitle: C_("shortcut window", "Prefix with a count (e.g. 5j)");
+      accelerator: "j k h l";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Open Copy of Current Document");
-      accelerator: "<Ctrl><Shift>N";
+      title: C_("shortcut window", "Half Page Down / Up");
+      accelerator: "<Ctrl>d <Ctrl>u";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Open With…");
-      accelerator: "<Ctrl><Shift>O";
+      title: C_("shortcut window", "Next / Previous Page");
+      subtitle: C_("shortcut window", "Prefix with a count (e.g. 3J)");
+      accelerator: "<Shift>J <Shift>K";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Save Copy of Current Document");
-      accelerator: "<Ctrl>S <Ctrl><Shift>S";
+      title: C_("shortcut window", "First Page (or Page N)");
+      subtitle: C_("shortcut window", "Prefix with a page number (e.g. 12gg)");
+      accelerator: "g&g";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Print Current Document");
-      accelerator: "<Ctrl>P";
+      title: C_("shortcut window", "Last Page (or Page N)");
+      subtitle: C_("shortcut window", "Prefix with a page number (e.g. 12G)");
+      accelerator: "<Shift>G";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Close Current Document Window");
-      action-name: "win.close";
-    }
-  }
-
-  Adw.ShortcutsSection {
-    title: C_("shortcut window", "Window");
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Fullscreen");
-      action-name: "win.fullscreen";
+      title: C_("shortcut window", "Go to Page Number");
+      accelerator: "<Ctrl>L";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Enter Presentation Mode");
-      action-name: "win.presentation";
+      title: C_("shortcut window", "Back / Forward in History");
+      accelerator: "<Shift>H <Shift>L";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Side Pane");
-      accelerator: "F9";
+      title: C_("shortcut window", "Previous / Next Page (Keys)");
+      accelerator: "<Ctrl>Page_Up <Ctrl>Page_Down";
     }
 
     Adw.ShortcutsItem {
@@ -61,50 +56,118 @@ Adw.ShortcutsDialog shortcuts_dialog {
   }
 
   Adw.ShortcutsSection {
-    title: C_("shortcut window", "Selection");
+    title: C_("shortcut window", "Annotation Tools");
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Copy");
-      accelerator: "<Ctrl>C <Ctrl>Insert";
+      title: C_("shortcut window", "Toggle Annotate Mode");
+      accelerator: "e";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Select All");
-      accelerator: "<Ctrl>A";
+      title: C_("shortcut window", "Pencil Tool");
+      accelerator: "p";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Insert Text Tool");
+      accelerator: "t";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Highlight Selection / Highlighter Tool");
+      subtitle: C_("shortcut window", "Highlights selected text, or switches to freehand highlighter");
+      accelerator: "m";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Eraser Tool");
+      accelerator: "x";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Add Sticky Note");
+      accelerator: "s";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Underline Selection / Undo");
+      subtitle: C_("shortcut window", "Underlines selected text, or undoes last annotation");
+      accelerator: "u";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Strikethrough Selection");
+      accelerator: "<Shift>S";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Squiggly Underline Selection");
+      accelerator: "asciitilde";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Decrease / Increase Tool Size");
+      accelerator: "bracketleft bracketright";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Cycle Tool Color");
+      accelerator: "<Shift>C";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Toggle Eraser Mode");
+      subtitle: C_("shortcut window", "Switch between ink erase and whole-stroke erase");
+      accelerator: "<Shift>E";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Undo / Redo");
+      accelerator: "<Ctrl>z <Ctrl>r";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Exit Tool / Clear Input");
+      accelerator: "Escape";
     }
   }
 
   Adw.ShortcutsSection {
-    title: C_("shortcut window", "Zoom and Rotation");
+    title: C_("shortcut window", "Tabs");
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Rotate Page 90 Degrees Counter-Clockwise");
-      accelerator: "<Ctrl>Left";
+      title: C_("shortcut window", "New Tab");
+      action-name: "win.new-tab";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Rotate Page 90 Degrees Clockwise");
-      accelerator: "<Ctrl>Right";
+      title: C_("shortcut window", "Close Tab");
+      action-name: "win.close";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Zoom In");
-      accelerator: "<Primary>plus plus";
+      title: C_("shortcut window", "Next Tab");
+      subtitle: C_("shortcut window", "Prefix with a 1-based index (e.g. 2gt)");
+      accelerator: "g&t <Ctrl>Tab";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Zoom Out");
-      accelerator: "<Primary>minus minus";
+      title: C_("shortcut window", "Previous Tab");
+      accelerator: "g&<Shift>T <Ctrl><Shift>Tab";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Normal Size");
-      accelerator: "<Primary>0";
+      title: C_("shortcut window", "Jump to Tab 1–9");
+      accelerator: "<Alt>1 <Alt>9";
     }
+  }
+
+  Adw.ShortcutsSection {
+    title: C_("shortcut window", "Zoom and Layout");
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Zoom In (Alternative)");
-      accelerator: "<Primary>equal equal";
+      title: C_("shortcut window", "Fit Width");
+      accelerator: "w";
     }
 
     Adw.ShortcutsItem {
@@ -113,96 +176,18 @@ Adw.ShortcutsDialog shortcuts_dialog {
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Fit Width");
-      accelerator: "w";
-    }
-
-    Adw.ShortcutsItem {
       title: C_("shortcut window", "Automatic Zoom");
       accelerator: "a";
     }
-  }
-
-  Adw.ShortcutsSection {
-    title: C_("shortcut window", "Navigation");
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Move Around Page");
-      accelerator: "Left Up Down Right";
+      title: C_("shortcut window", "Zoom In / Out");
+      accelerator: "plus minus";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Move Up/Down Page Several Lines");
-      accelerator: "Page_Up Page_Down";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Previous Page");
-      accelerator: "p <Ctrl>Page_Up";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Next Page");
-      accelerator: "n <Ctrl>Page_Down";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Go to Page Number");
-      accelerator: "<Ctrl>L";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Previous Page (Fast)");
-      accelerator: "<Shift>Page_Up";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Next Page (Fast)");
-      accelerator: "<Shift>Page_Down";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Previous Visited Page");
-      accelerator: "<alt>P Back";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Next Visited Page");
-      accelerator: "<alt>N Forward";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Go to Page Beginning/End");
-      accelerator: "Home End";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Go to Document Start");
-      accelerator: "<Primary>Home";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Go to Document End");
-      accelerator: "<Primary>End";
-    }
-  }
-
-  Adw.ShortcutsSection {
-    title: C_("shortcut window", "Document View");
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Add Bookmark");
-      accelerator: "<Ctrl>d";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Remove Bookmark");
-      accelerator: "<Ctrl><Shift>d";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Night Mode");
-      action-name: "win.night-mode";
+      title: C_("shortcut window", "Reset Zoom (100%)");
+      accelerator: "0 <Ctrl>0";
     }
 
     Adw.ShortcutsItem {
@@ -221,77 +206,96 @@ Adw.ShortcutsDialog shortcuts_dialog {
     }
 
     Adw.ShortcutsItem {
+      title: C_("shortcut window", "Rotate Clockwise / Counter-Clockwise");
+      accelerator: "r <Shift>R";
+    }
+  }
+
+  Adw.ShortcutsSection {
+    title: C_("shortcut window", "Search and Selection");
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Find");
+      accelerator: "slash <Ctrl>F";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Find Next / Previous");
+      accelerator: "n <Shift>N";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Copy Selection");
+      accelerator: "y <Ctrl>C";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Select All");
+      accelerator: "<Ctrl>A";
+    }
+  }
+
+  Adw.ShortcutsSection {
+    title: C_("shortcut window", "File and Window");
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Open Document");
+      action-name: "win.open";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Open Copy in New Tab");
+      accelerator: "<Ctrl><Shift>N";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Open With…");
+      accelerator: "<Ctrl><Shift>O";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Save Copy");
+      accelerator: "<Ctrl>S";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Print");
+      accelerator: "<Ctrl>P";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Toggle Sidebar");
+      accelerator: "<Ctrl>E F9";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Move Status Bar Top / Bottom");
+      action-name: "win.toggle-bar-position";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Night Mode");
+      action-name: "win.night-mode";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Fullscreen");
+      action-name: "win.fullscreen";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Presentation Mode");
+      action-name: "win.presentation";
+    }
+
+    Adw.ShortcutsItem {
       title: C_("shortcut window", "Document Properties");
       accelerator: "<Alt>Return";
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Add Text Annotation");
-      accelerator: "S";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Highlight Text");
-      accelerator: "h";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Strikethrough Text");
-      accelerator: "k";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Wavy/Squiggly Underline Text");
-      accelerator: "q";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Underline Text");
-      accelerator: "u";
-    }
-
-    Adw.ShortcutsItem {
       title: C_("shortcut window", "Digital Signing");
       accelerator: "<Ctrl><Alt>s";
-      action-name: "doc.digital-signing";
-    }
-  }
-
-  Adw.ShortcutsSection {
-    title: C_("shortcut window", "Search");
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Find");
-      accelerator: "<Primary>F slash";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Find Next");
-      accelerator: "<Ctrl>G F3";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Find Previous");
-      accelerator: "<Ctrl><Shift>G <Shift>F3";
-    }
-  }
-
-  Adw.ShortcutsSection {
-    title: C_("shortcut window", "General");
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Help");
-      action-name: "app.help";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Menu");
-      accelerator: "F10";
-    }
-
-    Adw.ShortcutsItem {
-      title: C_("shortcut window", "Keyboard Shortcuts");
-      action-name: "app.shortcuts";
     }
 
     Adw.ShortcutsItem {
@@ -300,8 +304,13 @@ Adw.ShortcutsDialog shortcuts_dialog {
     }
 
     Adw.ShortcutsItem {
-      title: C_("shortcut window", "Close Window");
-      action-name: "win.close";
+      title: C_("shortcut window", "Keyboard Shortcuts");
+      accelerator: "question <Ctrl>question";
+    }
+
+    Adw.ShortcutsItem {
+      title: C_("shortcut window", "Quit");
+      action-name: "app.quit";
     }
   }
 
@@ -319,3 +328,4 @@ Adw.ShortcutsDialog shortcuts_dialog {
     }
   }
 }
+

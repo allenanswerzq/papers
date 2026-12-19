@@ -700,7 +700,13 @@ mod imp {
                     last_page
                 };
 
-                if let Some(window) = self.obj().native().and_downcast::<PpsWindow>() {
+                if let Some(doc_view) = self
+                    .obj()
+                    .ancestor(PpsDocumentView::static_type())
+                    .and_downcast::<PpsDocumentView>()
+                {
+                    doc_view.print_range(first_page, last_page);
+                } else if let Some(window) = self.obj().native().and_downcast::<PpsWindow>() {
                     window.print_range(first_page, last_page);
                 }
             }
@@ -781,6 +787,13 @@ mod imp {
         }
 
         fn metadata(&self) -> Option<Metadata> {
+            if let Some(doc_view) = self
+                .obj()
+                .ancestor(PpsDocumentView::static_type())
+                .and_downcast::<PpsDocumentView>()
+            {
+                return doc_view.metadata();
+            }
             self.obj()
                 .native()
                 .and_downcast::<PpsWindow>()

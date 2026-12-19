@@ -16,6 +16,7 @@ mod ink_transformation;
 #[cfg(feature = "with-keyring")]
 mod keyring;
 mod loader_view;
+mod omarchy_theme;
 mod page_selector;
 mod password_view;
 mod progress_message_area;
@@ -38,7 +39,10 @@ mod signature_drawing_widget;
 mod signature_image_processing;
 mod signature_manager;
 mod simple_color_swatch;
+mod tab;
+mod tab_bar;
 mod thumbnail_item;
+mod vim;
 mod visual_signature_chooser;
 mod window;
 

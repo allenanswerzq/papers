@@ -1,0 +1,54 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [fork]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, clippy, and test (Arch x86_64)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build and test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git base-devel meson ninja pkgconf rust blueprint-compiler appstream \
+            glib2 glib2-devel gtk4 libadwaita poppler-glib exempi libarchive \
+            djvulibre libtiff libspelling gtksourceview5 libxml2 gettext dbus
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure safe git directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Configure Meson
+        run: |
+          meson setup build \
+            --prefix=/usr \
+            -Ddocumentation=false \
+            -Duser_doc=false \
+            -Dnautilus=false \
+            -Dpreviewer=false \
+            -Dthumbnailer=false \
+            -Dfile_tests=false \
+            -Dintrospection=disabled \
+            -Dsysprof=disabled
+
+      - name: Build
+        run: ninja -C build
+
+      - name: Clippy
+        run: ninja -C build cargo-clippy
+
+      - name: Test
+        run: dbus-run-session -- meson test -C build --print-errorlogs

@@ -124,6 +124,11 @@ impl imp::PpsDocumentView {
 
     // misc
     #[template_callback]
+    fn page_selector_finished(&self) {
+        self.view.grab_focus();
+    }
+
+    #[template_callback]
     fn link_activated(&self, link: &papers_document::Link) {
         self.view.handle_link(link);
     }
@@ -139,7 +144,7 @@ impl imp::PpsDocumentView {
         match response {
             "close-later" => {
                 if self.print_queue.borrow().is_empty() {
-                    self.parent_window().destroy();
+                    self.obj().emit_by_name::<()>("close-confirmed", &[]);
                 } else {
                     self.close_after_print.set(true);
                 }
@@ -332,7 +337,7 @@ impl imp::PpsDocumentView {
                 let _ = WidgetExt::activate_action(obj.as_ref(), "doc.find", None);
             }
             _ if name.eq_ignore_ascii_case("Close") => {
-                obj.native().and_downcast::<gtk::Window>().unwrap().close()
+                let _ = WidgetExt::activate_action(obj.as_ref(), "win.close", None);
             }
             _ if name.eq_ignore_ascii_case("Print") => {
                 self.document_action_group.activate_action("print", None)
@@ -692,6 +697,7 @@ impl imp::PpsDocumentView {
 
         self.set_action_enabled("zoom-in", self.view.can_zoom_in());
         self.set_action_enabled("zoom-out", self.view.can_zoom_out());
+        self.update_zoom_label();
 
         if let Some(metadata) = self.metadata()
             && is_free
@@ -729,14 +735,8 @@ impl imp::PpsDocumentView {
             _ => panic!(),
         };
 
-        let show_zoom_fit_best = self.model.sizing_mode() != SizingMode::Automatic;
-        if self.zoom_fit_best_revealer.focus_child().is_some() && !show_zoom_fit_best {
-            self.view.grab_focus();
-        }
-        self.zoom_fit_best_revealer
-            .set_reveal_child(show_zoom_fit_best);
-
         action.change_state(&state.into());
+        self.update_zoom_label();
 
         self.metadata_and_then(|metadata| {
             metadata.set_string("sizing-mode", state);

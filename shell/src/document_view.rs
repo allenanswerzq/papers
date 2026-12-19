@@ -53,8 +53,6 @@ mod imp {
         #[template_child]
         pub(super) page_selector: TemplateChild<PpsPageSelector>,
         #[template_child]
-        pub(super) zoom_fit_best_revealer: TemplateChild<gtk::Revealer>,
-        #[template_child]
         pub(super) banner: TemplateChild<adw::Banner>,
 
         #[template_child]
@@ -73,8 +71,6 @@ mod imp {
         pub(super) manage_signatures_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(super) annot_toolbar: TemplateChild<gtk::Box>,
-        #[template_child]
-        pub(super) zoom_toolbar: TemplateChild<gtk::Box>,
 
         // Ink and text tools
         #[template_child]
@@ -115,7 +111,25 @@ mod imp {
         pub(super) attachment_context: TemplateChild<papers_view::AttachmentContext>,
 
         #[template_child]
-        pub(super) header_bar: TemplateChild<adw::HeaderBar>,
+        pub(super) status_bar: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub(super) title_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) tool_pill: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub(super) tool_swatch: TemplateChild<crate::simple_color_swatch::SimpleColorSwatch>,
+        #[template_child]
+        pub(super) tool_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) vim_pill: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) zoom_menu_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub(super) zoom_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub(super) edit_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub(super) new_tab_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub(super) scrolled_window: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
@@ -155,6 +169,7 @@ mod imp {
 
         pub(super) display_name: RefCell<String>,
         pub(super) edit_name: RefCell<String>,
+        pub(super) window_title: RefCell<String>,
         pub(super) metadata: RefCell<Option<papers_view::Metadata>>,
 
         pub(super) link: RefCell<Option<papers_document::Link>>,
@@ -168,6 +183,8 @@ mod imp {
         pub(super) close_after_save: Cell<bool>,
         pub(super) close_after_print: Cell<bool>,
         pub(super) modified: Cell<bool>,
+        pub(super) bar_at_bottom: Cell<bool>,
+        pub(super) pending_collapsed: Cell<Option<bool>>,
         pub(super) progress_cancellable: RefCell<Option<gio::Cancellable>>,
 
         // Signal handlers
@@ -212,7 +229,7 @@ mod imp {
     impl ObjectSubclass for PpsDocumentView {
         const NAME: &'static str = "PpsDocumentView";
         type Type = super::PpsDocumentView;
-        type ParentType = adw::BreakpointBin;
+        type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
             // for drop target support
@@ -262,6 +279,8 @@ mod imp {
                 vec![
                     Signal::builder("visibility-changed").run_last().build(),
                     Signal::builder("update-visibility").run_last().build(),
+                    Signal::builder("title-changed").build(),
+                    Signal::builder("close-confirmed").build(),
                 ]
             })
         }
@@ -269,7 +288,8 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
 
-            self.sidebar_was_open_before_find.set(true);
+            self.bar_at_bottom.set(true);
+            self.sidebar_was_open_before_find.set(false);
 
             let page_cache_mb = self.settings.uint(GS_PAGE_CACHE_SIZE) as usize;
             self.view.set_page_cache_size(page_cache_mb * 1024 * 1024);
@@ -337,12 +357,79 @@ mod imp {
             self.highlight_color_popover.set_offset(0, -8);
             self.text_font_popover.set_offset(0, -8);
             self.text_color_popover.set_offset(0, -8);
+
+            if let Some(annot_model) = self.model.annotation_model() {
+                annot_model.connect_tool_notify(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_| obj.update_tool_pill()
+                ));
+                annot_model.connect_pen_color_notify(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_| obj.update_tool_pill()
+                ));
+                annot_model.connect_highlight_color_notify(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_| obj.update_tool_pill()
+                ));
+                annot_model.connect_text_color_notify(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_| obj.update_tool_pill()
+                ));
+                annot_model.connect_eraser_objects_notify(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_| obj.update_tool_pill()
+                ));
+            }
+
+            self.update_zoom_label();
+            self.update_tool_pill();
+        }
+
+        fn dispose(&self) {
+            if let Some(id) = self.modified_handler_id.take()
+                && let Some(doc) = self.document()
+            {
+                doc.disconnect(id);
+            }
+            self.clear_save_job();
         }
     }
 
-    impl BreakpointBinImpl for PpsDocumentView {}
+    impl BinImpl for PpsDocumentView {}
 
-    impl WidgetImpl for PpsDocumentView {}
+    impl WidgetImpl for PpsDocumentView {
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+
+            let should_collapse = width < 720;
+            if self.split_view.is_collapsed() != should_collapse
+                && self.pending_collapsed.get() != Some(should_collapse)
+            {
+                let was_none = self
+                    .pending_collapsed
+                    .replace(Some(should_collapse))
+                    .is_none();
+                if was_none {
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak(rename_to = obj)]
+                        self,
+                        move || {
+                            if let Some(collapsed) = obj.pending_collapsed.take()
+                                && obj.split_view.is_collapsed() != collapsed
+                            {
+                                obj.split_view.set_collapsed(collapsed);
+                            }
+                        }
+                    ));
+                }
+            }
+        }
+    }
 
     impl PpsDocumentView {
         pub(super) fn file(&self) -> Option<gio::File> {
@@ -401,6 +488,119 @@ mod imp {
 
         pub(super) fn is_empty(&self) -> bool {
             self.document().is_none()
+        }
+
+        pub(super) fn is_modified(&self) -> bool {
+            self.modified.get()
+        }
+
+        pub(super) fn window_title(&self) -> String {
+            self.window_title.borrow().clone()
+        }
+
+        pub(super) fn set_bar_at_bottom(&self, at_bottom: bool) {
+            if self.bar_at_bottom.get() == at_bottom {
+                return;
+            }
+            self.bar_at_bottom.set(at_bottom);
+
+            let bar = self.status_bar.get();
+            self.document_toolbar_view.remove(&bar);
+
+            let direction = if at_bottom {
+                bar.remove_css_class("bar-top");
+                bar.add_css_class("bar-bottom");
+                self.document_toolbar_view.add_bottom_bar(&bar);
+                gtk::ArrowType::Up
+            } else {
+                bar.remove_css_class("bar-bottom");
+                bar.add_css_class("bar-top");
+                self.document_toolbar_view.add_top_bar(&bar);
+                gtk::ArrowType::Down
+            };
+
+            self.zoom_menu_button.set_direction(direction);
+            self.action_menu_button.set_direction(direction);
+        }
+
+        pub(super) fn set_shows_new_tab(&self, show: bool) {
+            self.new_tab_button.set_visible(show);
+        }
+
+        pub(super) fn set_pending_vim(&self, pending: &str) {
+            if pending.is_empty() {
+                self.vim_pill.set_visible(false);
+                self.vim_pill.set_text("");
+            } else {
+                self.vim_pill.set_text(pending);
+                self.vim_pill.set_visible(true);
+            }
+        }
+
+        pub(super) fn update_zoom_label(&self) {
+            let text = match self.model.sizing_mode() {
+                SizingMode::FitWidth => gettext("Width"),
+                SizingMode::FitPage => gettext("Page"),
+                SizingMode::Automatic => gettext("Auto"),
+                SizingMode::Free => {
+                    let dpi = Document::misc_get_widget_dpi(self.obj().as_ref());
+                    let factor = if dpi > 0.0 { 72.0 / dpi } else { 1.0 };
+                    let pct = (self.model.scale() * factor * 100.0).round().max(1.0) as i32;
+                    format!("{pct}%")
+                }
+                _ => gettext("Auto"),
+            };
+            self.zoom_label.set_text(&text);
+        }
+
+        pub(super) fn update_tool_pill(&self) {
+            use papers_view::{AnnotationEditingState, AnnotationTool};
+
+            let state = self.model.annotation_editing_state();
+            let is_editing = state.contains(AnnotationEditingState::INSERT_TEXT)
+                || state.contains(AnnotationEditingState::INK);
+
+            if !is_editing {
+                self.tool_pill.set_visible(false);
+                return;
+            }
+
+            let Some(annot_model) = self.model.annotation_model() else {
+                self.tool_pill.set_visible(false);
+                return;
+            };
+
+            let (label, color) = if state.contains(AnnotationEditingState::INSERT_TEXT)
+                || annot_model.tool() == AnnotationTool::Text
+            {
+                ("TEXT", annot_model.text_color())
+            } else {
+                match annot_model.tool() {
+                    AnnotationTool::Pencil => ("PEN", annot_model.pen_color()),
+                    AnnotationTool::Highlight => ("MARK", annot_model.highlight_color()),
+                    AnnotationTool::Eraser => {
+                        let text = if annot_model.is_eraser_objects() {
+                            "ERASE·STROKE"
+                        } else {
+                            "ERASE·INK"
+                        };
+                        (text, None)
+                    }
+                    _ => {
+                        self.tool_pill.set_visible(false);
+                        return;
+                    }
+                }
+            };
+
+            if let Some(rgba) = color {
+                self.tool_swatch.set_color(rgba);
+                self.tool_swatch.set_visible(true);
+            } else {
+                self.tool_swatch.set_visible(false);
+            }
+            self.tool_label.set_text(label);
+            self.tool_pill.set_visible(true);
         }
 
         fn save_settings(&self) {
@@ -500,19 +700,13 @@ mod imp {
                 self.model.set_dual_page_odd_pages_left(true);
             }
 
-            if self
-                .document()
-                .unwrap()
-                .dynamic_cast_ref::<DocumentAnnotations>()
-                .is_some_and(|d| d.can_add_annotation())
-            {
-                self.annot_toolbar.set_visible(true);
-                self.zoom_toolbar.set_margin_bottom(70);
-            } else {
-                self.annot_toolbar.set_visible(false);
-                self.zoom_toolbar
-                    .set_margin_bottom(self.annot_toolbar.margin_bottom());
-            }
+            let can_annotate = self.can_add_annotations();
+            self.edit_button.set_visible(can_annotate);
+            self.set_action_enabled("toggle-edit-mode", can_annotate);
+            self.annot_toolbar.set_visible(false);
+            self.draw_revealer.set_reveal_child(false);
+            self.update_zoom_label();
+            self.update_tool_pill();
         }
 
         pub(super) fn setup_view_from_metadata(&self) {
@@ -581,11 +775,11 @@ mod imp {
             }
 
             // Fullscreen
-            if let Some(fullscreen) = metadata.boolean("fullscreen") {
-                self.parent_window()
-                    .dynamic_cast::<gio::ActionGroup>()
-                    .unwrap()
-                    .change_action_state("fullscreen", &fullscreen.into());
+            if let Some(fullscreen) = metadata.boolean("fullscreen")
+                && let Some(window) = self.try_parent_window()
+                && let Some(group) = window.dynamic_cast_ref::<gio::ActionGroup>()
+            {
+                group.change_action_state("fullscreen", &fullscreen.into());
             }
 
             // Dual page
@@ -674,34 +868,30 @@ mod imp {
                 return;
             }
 
-            if !self.split_view.is_collapsed() {
+            if self.split_view.is_collapsed() {
+                self.split_view.set_show_sidebar(false);
+            } else {
                 self.split_view
                     .set_show_sidebar(self.sidebar_was_open_before_find.get());
             }
 
-            self.sidebar_was_open_before_find.set(true);
+            self.sidebar_was_open_before_find.set(false);
 
             self.sidebar_stack.set_visible_child(&self.sidebar.get());
 
             self.set_action_enabled("find-next", false);
             self.set_action_enabled("find-previous", false);
             self.history.thaw();
+            self.view.grab_focus();
         }
 
         fn setup_default(&self) {
             let settings = self.default_settings.get();
 
-            // sidebar
-            let show_sidebar = settings.boolean("show-sidebar");
-
-            if self.split_view.is_collapsed() {
-                self.sidebar_was_open_before_collapsed.set(show_sidebar);
-                self.document_action_group
-                    .change_action_state("show-sidebar", &false.into());
-            } else {
-                self.document_action_group
-                    .change_action_state("show-sidebar", &show_sidebar.into());
-            }
+            // Always start with the sidebar hidden (Folio-style minimalist layout)
+            self.sidebar_was_open_before_collapsed.set(false);
+            self.document_action_group
+                .change_action_state("show-sidebar", &false.into());
             let annot_keys = vec![
                 "annot-color",
                 "pen-color",
@@ -848,7 +1038,9 @@ mod imp {
                                 obj.close_after_save.set(true);
                                 obj.save_as();
                             }
-                            "no" => obj.parent_window().destroy(),
+                            "no" => {
+                                obj.obj().emit_by_name::<()>("close-confirmed", &[]);
+                            }
                             "cancel" => obj.close_after_save.set(false),
                             _ => (),
                         };
@@ -863,10 +1055,6 @@ mod imp {
 
         pub(super) fn close_handled(&self) -> glib::Propagation {
             self.save_settings();
-
-            if let Some(id) = self.modified_handler_id.take() {
-                self.document().unwrap().disconnect(id);
-            }
 
             if self.check_document_modified() {
                 return glib::Propagation::Stop;
@@ -883,16 +1071,13 @@ mod imp {
 
 glib::wrapper! {
     pub struct PpsDocumentView(ObjectSubclass<imp::PpsDocumentView>)
-        @extends gtk::Widget, adw::BreakpointBin,
+        @extends gtk::Widget, adw::Bin,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 impl PpsDocumentView {
     pub fn new() -> Self {
-        glib::Object::builder()
-            .property("application", gio::Application::default())
-            .property("show-menubar", false)
-            .build()
+        glib::Object::builder().build()
     }
 
     pub fn uri(&self) -> Option<String> {
@@ -919,10 +1104,34 @@ impl PpsDocumentView {
         self.imp().model.clone()
     }
 
-    pub fn set_fullscreen_mode(&self, fullscreened: bool) {
-        self.imp()
-            .header_bar
-            .set_show_end_title_buttons(!fullscreened);
+    pub fn set_fullscreen_mode(&self, _fullscreened: bool) {}
+
+    pub fn set_bar_at_bottom(&self, at_bottom: bool) {
+        self.imp().set_bar_at_bottom(at_bottom);
+    }
+
+    pub fn set_shows_new_tab(&self, show: bool) {
+        self.imp().set_shows_new_tab(show);
+    }
+
+    pub fn set_pending_vim(&self, pending: &str) {
+        self.imp().set_pending_vim(pending);
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.imp().is_modified()
+    }
+
+    pub fn window_title(&self) -> String {
+        self.imp().window_title()
+    }
+
+    pub fn handle_dest(&self, dest: &LinkDest) {
+        self.imp().handle_link(dest);
+    }
+
+    pub fn execute_vim_command(&self, cmd: crate::vim::VimCommand) {
+        self.imp().execute_vim_command(cmd);
     }
 
     pub fn set_inverted_colors(&self, inverted: bool) {

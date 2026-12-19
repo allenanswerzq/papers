@@ -108,21 +108,7 @@ impl imp::PpsDocumentView {
         }
 
         self.modified.set(true);
-
-        let window_title = self
-            .header_bar
-            .title_widget()
-            .and_downcast::<adw::WindowTitle>()
-            .unwrap();
-        let title = window_title.title();
-
-        let new_title = if self.obj().direction() == gtk::TextDirection::Rtl {
-            format!("{title} •")
-        } else {
-            format!("• {title}")
-        };
-
-        window_title.set_title(&new_title);
+        self.update_title();
     }
 
     pub(super) fn set_document_metadata(&self) {
@@ -181,35 +167,38 @@ impl imp::PpsDocumentView {
         let ltr = self.obj().direction() == gtk::TextDirection::Ltr;
         let doc_title = self.doc_title();
         let display_name = self.display_name.borrow();
+        let modified = self.modified.get();
 
-        let window = self.parent_window();
-        let title_widget = self
-            .header_bar
-            .title_widget()
-            .and_downcast::<adw::WindowTitle>()
-            .unwrap();
-
-        if !display_name.is_empty() {
+        let (full_title, bar_title) = if !display_name.is_empty() {
             if let Some(doc_title) = doc_title.filter(|title| !title.is_empty()) {
-                let title = if ltr {
+                let full = if ltr {
                     format!("{doc_title} – {display_name}")
                 } else {
                     format!("{display_name} – {doc_title}")
                 };
-
-                let title = title.replace('\n', " ");
-
-                window.set_title(Some(&title));
-                title_widget.set_title(&doc_title);
-                title_widget.set_subtitle(&display_name);
+                (full.replace('\n', " "), doc_title.replace('\n', " "))
             } else {
-                window.set_title(Some(&display_name));
-                title_widget.set_title(&display_name);
+                let name = display_name.replace('\n', " ");
+                (name.clone(), name)
             }
         } else {
-            window.set_title(Some(&gettext("Papers")));
-            title_widget.set_title(&gettext("Papers"));
-        }
+            let fallback = gettext("Papers");
+            (fallback.clone(), fallback)
+        };
+
+        let decorate = |s: String| {
+            if !modified {
+                s
+            } else if ltr {
+                format!("• {s}")
+            } else {
+                format!("{s} •")
+            }
+        };
+
+        self.window_title.replace(decorate(full_title));
+        self.title_label.set_text(&decorate(bar_title));
+        self.obj().emit_by_name::<()>("title-changed", &[]);
     }
 
     // This function detects the schema dynamically, since not only
@@ -246,6 +235,12 @@ impl imp::PpsDocumentView {
     pub(super) fn set_document(&self, document: Option<&Document>) {
         if self.model.document() == document.cloned() {
             return;
+        }
+
+        if let Some(id) = self.modified_handler_id.take()
+            && let Some(prev) = self.model.document()
+        {
+            prev.disconnect(id);
         }
 
         self.model.set_document(document);
@@ -358,8 +353,15 @@ impl imp::PpsDocumentView {
             .unwrap_or(default_dir)
     }
 
+    pub(super) fn try_parent_window(&self) -> Option<gtk::Window> {
+        self.obj()
+            .root()
+            .and_downcast::<gtk::Window>()
+            .or_else(|| self.obj().native().and_downcast::<gtk::Window>())
+    }
+
     pub(super) fn parent_window(&self) -> gtk::Window {
-        self.obj().native().and_downcast::<gtk::Window>().unwrap()
+        self.try_parent_window().unwrap()
     }
 
     pub(super) fn save_as(&self) {
@@ -421,7 +423,8 @@ impl imp::PpsDocumentView {
                                         #[weak]
                                         obj,
                                         move || {
-                                            obj.parent_window().destroy();
+                                            obj.obj()
+                                                .emit_by_name::<()>("close-confirmed", &[]);
                                         }
                                     ));
                                 }

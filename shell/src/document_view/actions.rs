@@ -1,6 +1,7 @@
 use super::*;
 
 use crate::document_view::enums::AnnotationColor;
+use crate::vim::{AnnotToolKind, MarkupKind, PageTarget, ScrollDir, SizingChoice, VimCommand};
 use gtk::gdk::gdk_pixbuf;
 use papers_document::{AnnotationTextMarkupType, DocumentImages, DocumentSignatures};
 use papers_view::AnnotationTool;
@@ -59,13 +60,15 @@ impl imp::PpsDocumentView {
             .is_some_and(|d| d.can_add_annotation());
 
         if can_add_annotation {
-            let item = gio::MenuItem::new(None, None);
+            if self.annot_menu.n_items() == 0 {
+                let item = gio::MenuItem::new(None, None);
 
-            item.set_attribute_value("custom", Some(&"palette".into()));
-            self.annot_menu.insert_item(0, &item);
+                item.set_attribute_value("custom", Some(&"palette".into()));
+                self.annot_menu.insert_item(0, &item);
 
-            self.view_popup
-                .add_child(&self.annot_menu_child.get(), "palette");
+                self.view_popup
+                    .add_child(&self.annot_menu_child.get(), "palette");
+            }
         } else {
             self.set_action_enabled("add-text-annotation", false);
             self.set_action_enabled("annot-textmarkup-type", false);
@@ -126,7 +129,7 @@ impl imp::PpsDocumentView {
                 ))
                 .build(),
             gio::ActionEntryBuilder::new("show-sidebar")
-                .state(glib::Variant::from(true))
+                .state(glib::Variant::from(false))
                 .change_state(glib::clone!(
                     #[weak(rename_to = obj)]
                     self,
@@ -269,6 +272,15 @@ impl imp::PpsDocumentView {
                     }
                 ))
                 .build(),
+            gio::ActionEntryBuilder::new("reset-zoom")
+                .activate(glib::clone!(
+                    #[weak(rename_to = obj)]
+                    self,
+                    move |_, _, _| {
+                        obj.cmd_reset_zoom();
+                    }
+                ))
+                .build(),
             gio::ActionEntryBuilder::new("zoom")
                 .parameter_type(Some(glib::VariantTy::DOUBLE))
                 .activate(glib::clone!(
@@ -377,8 +389,11 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, _, _| {
+                        let Some(doc) = obj.document() else {
+                            return;
+                        };
                         let old_page = obj.model.page();
-                        let new_page = obj.document().unwrap().n_pages();
+                        let new_page = doc.n_pages().saturating_sub(1);
 
                         obj.model.set_page(new_page);
 
@@ -642,7 +657,7 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, action, state| {
-                        obj.cmd_radius_state(action, state.unwrap());
+                        obj.cmd_radius_state(action, AnnotationTool::Eraser, state.unwrap());
                         obj.eraser_radius_popover.popdown();
                     }
                 ))
@@ -654,7 +669,7 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, action, state| {
-                        obj.cmd_radius_state(action, state.unwrap());
+                        obj.cmd_radius_state(action, AnnotationTool::Pencil, state.unwrap());
                         obj.pencil_stroke_popover.popdown();
                     }
                 ))
@@ -666,7 +681,7 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, action, state| {
-                        obj.cmd_radius_state(action, state.unwrap());
+                        obj.cmd_radius_state(action, AnnotationTool::Highlight, state.unwrap());
                         obj.highlight_stroke_popover.popdown();
                     }
                 ))
@@ -902,24 +917,32 @@ impl imp::PpsDocumentView {
     }
 
     fn cmd_escape(&self) {
-        if self
+        if self.model.annotation_editing_state() != papers_view::AnnotationEditingState::NONE {
+            self.cmd_toggle_edit_mode();
+        } else if self
             .sidebar_stack
             .visible_child()
             .is_some_and(|w| w == *self.find_sidebar)
-            && self.find_sidebar.focus_child().is_some()
+            && self.split_view.shows_sidebar()
         {
-            WidgetExt::activate_action(self.obj().as_ref(), "doc.toggle-find", None).unwrap();
-        } else if self.parent_window().is_fullscreen() {
-            self.parent_window()
-                .dynamic_cast::<gio::ActionGroup>()
-                .unwrap()
-                .change_action_state("fullscreen", &false.into());
+            let _ = WidgetExt::activate_action(self.obj().as_ref(), "doc.toggle-find", None);
         } else if self.split_view.is_collapsed() && self.split_view.shows_sidebar() {
             self.split_view.set_show_sidebar(false);
-        } else if self.model.annotation_editing_state() != papers_view::AnnotationEditingState::NONE
+        } else if let Some(win) = self.try_parent_window()
+            && win.is_fullscreen()
         {
-            self.cmd_toggle_edit_mode();
+            if let Some(group) = win.dynamic_cast_ref::<gio::ActionGroup>() {
+                group.change_action_state("fullscreen", &false.into());
+            }
         }
+        self.view.grab_focus();
+    }
+
+    fn cmd_reset_zoom(&self) {
+        let dpi = Document::misc_get_widget_dpi(self.obj().as_ref());
+        let scale = if dpi > 0.0 { dpi / 72.0 } else { 1.0 };
+        self.model.set_sizing_mode(SizingMode::Free);
+        self.model.set_scale(scale);
     }
 
     fn cmd_annot_color(&self, color: &str) {
@@ -1185,18 +1208,18 @@ impl imp::PpsDocumentView {
     }
 
     fn cmd_add_text_annotation(&self) {
-        let (x, y);
-        if let Some((px, py)) = Document::misc_get_pointer_position(&self.view.get()) {
-            x = px;
-            y = py
+        let (x, y) = if let Some((px, py)) = Document::misc_get_pointer_position(&self.view.get()) {
+            (px, py)
         } else {
             // Check if the pointer is not over the current surface, then
             // it should be in the popover, and we should get the point
-            // from where the popover is pointing
-
-            let (_, rect) = self.view_popup.pointing_to();
-            x = rect.x();
-            y = rect.y();
+            // from where the popover is pointing, or fall back to viewport center
+            let (has_rect, rect) = self.view_popup.pointing_to();
+            if has_rect && (rect.x() != 0 || rect.y() != 0) {
+                (rect.x(), rect.y())
+            } else {
+                (self.view.width() / 2, self.view.height() / 2)
+            }
         };
 
         if let Some(doc_point) = self.view.document_point_for_view_point(x.into(), y.into()) {
@@ -1335,29 +1358,20 @@ impl imp::PpsDocumentView {
     }
 
     pub(super) fn update_edit_toolbar_visibility(&self, visible: bool) {
+        self.annot_toolbar.set_visible(visible);
+        self.draw_revealer.set_reveal_child(visible);
         if visible {
-            self.draw_revealer.set_reveal_child(true);
-            self.draw_revealer
-                .parent()
-                .unwrap()
-                .add_css_class("expanded");
-            self.draw_button.remove_css_class("circular");
-            self.draw_button.remove_css_class("flat");
-            self.draw_button.set_icon_name("window-close-symbolic");
-            self.draw_button
-                .set_tooltip_text(Some(&gettext("Close Menu")));
+            if let Some(parent) = self.draw_revealer.parent() {
+                parent.add_css_class("expanded");
+            }
+            self.edit_button.add_css_class("active");
         } else {
-            self.draw_revealer.set_reveal_child(false);
-            self.draw_button.set_icon_name("document-edit-symbolic");
-            self.draw_button.add_css_class("circular");
-            self.draw_button.add_css_class("flat");
-            self.draw_revealer
-                .parent()
-                .unwrap()
-                .remove_css_class("expanded");
-            self.draw_button
-                .set_tooltip_text(Some(&gettext("Edit Document")));
+            if let Some(parent) = self.draw_revealer.parent() {
+                parent.remove_css_class("expanded");
+            }
+            self.edit_button.remove_css_class("active");
         }
+        self.update_tool_pill();
     }
 
     pub fn cmd_toggle_edit_mode(&self) {
@@ -1381,11 +1395,16 @@ impl imp::PpsDocumentView {
         }
     }
 
-    pub fn cmd_radius_state(&self, action: &gio::SimpleAction, state: &glib::Variant) {
+    pub fn cmd_radius_state(
+        &self,
+        action: &gio::SimpleAction,
+        tool: AnnotationTool,
+        state: &glib::Variant,
+    ) {
         let annotation_model = self.model.annotation_model().unwrap();
         let radius = state.get::<f64>().unwrap();
 
-        match annotation_model.tool() {
+        match tool {
             AnnotationTool::Pencil => annotation_model.set_pen_radius(radius),
             AnnotationTool::Highlight => annotation_model.set_highlight_radius(radius),
             AnnotationTool::Eraser => annotation_model.set_eraser_radius(radius),
@@ -1430,6 +1449,358 @@ impl imp::PpsDocumentView {
         }
 
         action.set_state(state);
+    }
+
+    pub(super) fn can_add_annotations(&self) -> bool {
+        self.document()
+            .and_then(|d| d.dynamic_cast::<DocumentAnnotations>().ok())
+            .is_some_and(|d| d.can_add_annotation())
+    }
+
+    fn select_annot_tool(&self, kind: AnnotToolKind) {
+        if !self.can_add_annotations() {
+            return;
+        }
+        let Some(annot_model) = self.model.annotation_model() else {
+            return;
+        };
+        let tool = match kind {
+            AnnotToolKind::Pencil => AnnotationTool::Pencil,
+            AnnotToolKind::Highlighter => AnnotationTool::Highlight,
+            AnnotToolKind::Eraser => AnnotationTool::Eraser,
+            AnnotToolKind::Text => AnnotationTool::Text,
+        };
+        annot_model.set_tool(tool);
+
+        let target = if tool == AnnotationTool::Text {
+            papers_view::AnnotationEditingState::INSERT_TEXT
+                .union(papers_view::AnnotationEditingState::TEXT)
+        } else {
+            papers_view::AnnotationEditingState::INK
+        };
+        if self.model.annotation_editing_state() != target {
+            self.model.set_annotation_editing_state(target);
+        }
+        self.update_tool_pill();
+    }
+
+    fn apply_text_markup(&self, kind: MarkupKind) {
+        if !self.can_add_annotations() || !self.view.has_selection() {
+            return;
+        }
+        let name = match kind {
+            MarkupKind::Highlight => "highlight",
+            MarkupKind::Underline => "underline",
+            MarkupKind::Strikethrough => "strikethrough",
+            MarkupKind::Squiggly => "squiggly",
+        };
+        self.cmd_annot_textmarkup_type(name);
+        if let Some(action) = self
+            .document_action_group
+            .lookup_action("annot-textmarkup-type")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_state(&glib::Variant::from(name));
+        }
+    }
+
+    fn step_tool_size(&self, larger: bool) {
+        let state = self.model.annotation_editing_state();
+        if state == papers_view::AnnotationEditingState::NONE
+            || state == papers_view::AnnotationEditingState::STAMP
+        {
+            return;
+        }
+        let Some(annot_model) = self.model.annotation_model() else {
+            return;
+        };
+
+        fn step_preset(presets: &[f64], current: f64, larger: bool) -> f64 {
+            let idx = presets
+                .iter()
+                .enumerate()
+                .min_by(|(_, a), (_, b)| {
+                    (*a - current)
+                        .abs()
+                        .total_cmp(&(*b - current).abs())
+                })
+                .map(|(i, _)| i)
+                .unwrap_or(0);
+            let next = if larger {
+                (idx + 1).min(presets.len() - 1)
+            } else {
+                idx.saturating_sub(1)
+            };
+            presets[next]
+        }
+
+        if state.contains(papers_view::AnnotationEditingState::INSERT_TEXT)
+            || annot_model.tool() == AnnotationTool::Text
+        {
+            let delta = if larger { 2.0 } else { -2.0 };
+            let next = (annot_model.text_font_size() + delta).clamp(2.0, 50.0);
+            annot_model.set_text_font_size(next);
+            return;
+        }
+
+        match annot_model.tool() {
+            AnnotationTool::Pencil => {
+                let next = step_preset(&[0.5, 1.0, 3.0, 10.0], annot_model.pen_radius(), larger);
+                self.set_action_state("pen-stroke", &next.into());
+            }
+            AnnotationTool::Highlight => {
+                let next =
+                    step_preset(&[1.0, 3.0, 5.0, 10.0], annot_model.highlight_radius(), larger);
+                self.set_action_state("highlight-stroke", &next.into());
+            }
+            AnnotationTool::Eraser => {
+                let next = step_preset(&[1.0, 3.0, 5.0, 10.0], annot_model.eraser_radius(), larger);
+                self.set_action_state("eraser-radius", &next.into());
+            }
+            _ => {}
+        }
+    }
+
+    fn cycle_tool_color(&self) {
+        let state = self.model.annotation_editing_state();
+        if state == papers_view::AnnotationEditingState::NONE
+            || state == papers_view::AnnotationEditingState::STAMP
+        {
+            return;
+        }
+        let Some(annot_model) = self.model.annotation_model() else {
+            return;
+        };
+
+        let (action_name, colors): (&str, &[&str]) = if state
+            .contains(papers_view::AnnotationEditingState::INSERT_TEXT)
+            || annot_model.tool() == AnnotationTool::Text
+        {
+            (
+                "text-color",
+                &["black", "orange", "red", "purple", "blue", "green"],
+            )
+        } else {
+            match annot_model.tool() {
+                AnnotationTool::Pencil => (
+                    "pen-color",
+                    &["yellow", "orange", "red", "purple", "blue", "green", "black"],
+                ),
+                AnnotationTool::Highlight => (
+                    "highlight-color",
+                    &["yellow", "orange", "red", "purple", "blue", "green"],
+                ),
+                _ => return,
+            }
+        };
+
+        let current = self
+            .document_action_group
+            .action_state(action_name)
+            .and_then(|v| v.get::<String>())
+            .unwrap_or_default();
+        let idx = colors
+            .iter()
+            .position(|c| *c == current.as_str())
+            .map(|i| (i + 1) % colors.len())
+            .unwrap_or(0);
+        self.set_action_state(action_name, &colors[idx].into());
+    }
+
+    fn toggle_eraser_mode(&self) {
+        let state = self.model.annotation_editing_state();
+        if state == papers_view::AnnotationEditingState::NONE
+            || state == papers_view::AnnotationEditingState::STAMP
+        {
+            return;
+        }
+        let Some(annot_model) = self.model.annotation_model() else {
+            return;
+        };
+        if annot_model.tool() != AnnotationTool::Eraser {
+            return;
+        }
+        let next = if annot_model.is_eraser_objects() {
+            "false"
+        } else {
+            "true"
+        };
+        self.set_action_state("eraser-mode-objects", &next.into());
+    }
+
+    fn toggle_bool_action(&self, name: &str) {
+        if !self.document_action_group.action_enabled(name) {
+            return;
+        }
+        if let Some(current) = self
+            .document_action_group
+            .action_state(name)
+            .and_then(|v| v.get::<bool>())
+        {
+            self.set_action_state(name, &(!current).into());
+        }
+    }
+
+    pub(super) fn execute_vim_command(&self, cmd: VimCommand) {
+        match cmd {
+            VimCommand::Scroll(dir, count) => {
+                let (scroll_type, orientation) = match dir {
+                    ScrollDir::Down => (gtk::ScrollType::StepDown, gtk::Orientation::Vertical),
+                    ScrollDir::Up => (gtk::ScrollType::StepUp, gtk::Orientation::Vertical),
+                    ScrollDir::Left => (gtk::ScrollType::StepLeft, gtk::Orientation::Horizontal),
+                    ScrollDir::Right => (gtk::ScrollType::StepRight, gtk::Orientation::Horizontal),
+                };
+                for _ in 0..count.min(50) {
+                    self.view.emit_scroll(scroll_type, orientation);
+                }
+            }
+            VimCommand::ScrollHalfPage { down, count } => {
+                let vadj = self.scrolled_window.vadjustment();
+                let page_size = vadj.page_size();
+                let max_val = (vadj.upper() - page_size).max(vadj.lower());
+                let at_edge = if down {
+                    (max_val - vadj.value()).abs() < 1.0
+                } else {
+                    (vadj.value() - vadj.lower()).abs() < 1.0
+                };
+                if page_size > 0.0 && max_val > vadj.lower() && !at_edge {
+                    let delta = page_size * 0.5 * f64::from(count.min(20));
+                    let next = if down {
+                        (vadj.value() + delta).min(max_val)
+                    } else {
+                        (vadj.value() - delta).max(vadj.lower())
+                    };
+                    vadj.set_value(next);
+                } else {
+                    for _ in 0..count.min(20) {
+                        if down {
+                            self.view.next_page();
+                        } else {
+                            self.view.previous_page();
+                        }
+                    }
+                }
+            }
+            VimCommand::StepPage { next, count } => {
+                for _ in 0..count.min(100) {
+                    if next {
+                        self.view.next_page();
+                    } else {
+                        self.view.previous_page();
+                    }
+                }
+            }
+            VimCommand::GotoPage(target) => {
+                let Some(doc) = self.document() else {
+                    return;
+                };
+                let n_pages = doc.n_pages();
+                if n_pages <= 0 {
+                    return;
+                }
+                let old_page = self.model.page();
+                let new_page = match target {
+                    PageTarget::First => 0,
+                    PageTarget::Last => n_pages - 1,
+                    PageTarget::Number(n) => (n.saturating_sub(1) as i32).clamp(0, n_pages - 1),
+                };
+                if old_page >= 0 && old_page != new_page {
+                    self.history.add_page(old_page);
+                    self.history.add_page(new_page);
+                }
+                self.model.set_page(new_page);
+            }
+            VimCommand::HistoryBack => {
+                if self.document_action_group.action_enabled("go-back-history") {
+                    self.document_action_group
+                        .activate_action("go-back-history", None);
+                }
+            }
+            VimCommand::HistoryForward => {
+                if self
+                    .document_action_group
+                    .action_enabled("go-forward-history")
+                {
+                    self.document_action_group
+                        .activate_action("go-forward-history", None);
+                }
+            }
+            VimCommand::Find => {
+                if self.document_action_group.action_enabled("find") {
+                    self.document_action_group.activate_action("find", None);
+                }
+            }
+            VimCommand::FindNext => {
+                if self.document_action_group.action_enabled("find-next") {
+                    self.find_sidebar.next();
+                }
+            }
+            VimCommand::FindPrev => {
+                if self.document_action_group.action_enabled("find-previous") {
+                    self.find_sidebar.previous();
+                }
+            }
+            VimCommand::Copy => {
+                if self.view.has_selection() {
+                    self.view.copy();
+                }
+            }
+            VimCommand::ToggleEditMode => {
+                if self.can_add_annotations() {
+                    self.cmd_toggle_edit_mode();
+                }
+            }
+            VimCommand::SelectTool(kind) => self.select_annot_tool(kind),
+            VimCommand::HighlightOrHighlighter => {
+                if self.view.has_selection() && self.can_add_annotations() {
+                    self.apply_text_markup(MarkupKind::Highlight);
+                } else {
+                    self.select_annot_tool(AnnotToolKind::Highlighter);
+                }
+            }
+            VimCommand::UnderlineOrUndo => {
+                if self.view.has_selection() && self.can_add_annotations() {
+                    self.apply_text_markup(MarkupKind::Underline);
+                } else {
+                    self.undo_context.undo();
+                }
+            }
+            VimCommand::Redo => self.undo_context.redo(),
+            VimCommand::AddStickyNote => {
+                if self.can_add_annotations() {
+                    self.cmd_add_text_annotation();
+                }
+            }
+            VimCommand::MarkupSelection(kind) => self.apply_text_markup(kind),
+            VimCommand::StepToolSize { larger } => self.step_tool_size(larger),
+            VimCommand::CycleToolColor => self.cycle_tool_color(),
+            VimCommand::ToggleEraserMode => self.toggle_eraser_mode(),
+            VimCommand::SetSizing(choice) => {
+                let mode = match choice {
+                    SizingChoice::FitWidth => "fit-width",
+                    SizingChoice::FitPage => "fit-page",
+                    SizingChoice::Automatic => "automatic",
+                };
+                self.set_action_state("sizing-mode", &mode.into());
+            }
+            VimCommand::ZoomIn => self.document_action_group.activate_action("zoom-in", None),
+            VimCommand::ZoomOut => self.document_action_group.activate_action("zoom-out", None),
+            VimCommand::ResetZoom => self
+                .document_action_group
+                .activate_action("reset-zoom", None),
+            VimCommand::ToggleContinuous => self.toggle_bool_action("continuous"),
+            VimCommand::ToggleDualPage => self.toggle_bool_action("dual-page"),
+            VimCommand::ToggleOddLeft => self.toggle_bool_action("dual-odd-left"),
+            VimCommand::Rotate { clockwise } => {
+                if clockwise {
+                    self.cmd_rotate_right();
+                } else {
+                    self.cmd_rotate_left();
+                }
+            }
+            VimCommand::Escape => self.cmd_escape(),
+            VimCommand::NextTab(_) | VimCommand::PrevTab(_) | VimCommand::ShowShortcuts => {}
+        }
     }
 
     fn cmd_open_attachment(&self) {

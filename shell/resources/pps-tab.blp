@@ -1,0 +1,97 @@
+using Gtk 4.0;
+using Adw 1;
+using Gio 2.0;
+
+Gio.Settings tab_settings {
+  schema-id: "org.gnome.Papers";
+}
+
+Gio.Settings tab_default_settings {
+  schema-id: "org.gnome.Papers.Default";
+}
+
+template $PpsTab: Adw.Bin {
+  child: Adw.ToastOverlay toast_overlay {
+    child: Adw.ViewStack stack {
+      hhomogeneous: false;
+      vhomogeneous: false;
+
+      Adw.ViewStackPage {
+        name: "start";
+
+        child: Adw.StatusPage {
+          icon-name: "x-office-document-symbolic";
+          title: _("Open a Document");
+          description: _("Drop a file here, or press Ctrl+O to open · ? for shortcuts");
+
+          child: Button open_button {
+            halign: center;
+            action-name: "win.open";
+            label: _("_Open…");
+            use-underline: true;
+            tooltip-text: C_("tooltip", "Open a Document");
+
+            styles [
+              "suggested-action",
+              "pill",
+            ]
+          };
+        };
+      }
+
+      Adw.ViewStackPage {
+        name: "error";
+
+        child: Adw.StatusPage error_page {
+          icon-name: "dialog-error-symbolic";
+          title: _("Unable to Open Document");
+
+          child: Button {
+            halign: center;
+            action-name: "win.open";
+            label: _("_Open Other File…");
+            use-underline: true;
+
+            styles [
+              "suggested-action",
+              "pill",
+            ]
+          };
+        };
+      }
+
+      Adw.ViewStackPage {
+        name: "password";
+
+        child: $PpsPasswordView password_view {
+          unlock => $password_view_unlock() swapped;
+          cancelled => $password_view_cancelled() swapped;
+        };
+      }
+
+      Adw.ViewStackPage {
+        name: "loader";
+
+        child: $PpsLoaderView loader_view {
+          cancel => $loader_view_cancelled() swapped;
+        };
+      }
+
+      Adw.ViewStackPage {
+        name: "document";
+
+        child: $PpsDocumentView document_view {
+          title-changed => $on_document_title_changed() swapped;
+          close-confirmed => $on_document_close_confirmed() swapped;
+        };
+      }
+    };
+  };
+}
+
+Adw.AlertDialog error_alert {
+  responses [
+    close: _("_Close"),
+  ]
+}
+
