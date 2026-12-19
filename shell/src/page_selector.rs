@@ -163,12 +163,14 @@ mod imp {
 
         #[template_callback]
         fn focused_out(&self) {
-            self.end_edit(true);
+            if self.editing.get() {
+                self.end_edit(true);
+            }
         }
     }
 
     impl PpsPageSelector {
-        fn begin_edit(&self) -> bool {
+        pub(super) fn begin_edit(&self) -> bool {
             if !self.obj().is_sensitive() {
                 return false;
             }
@@ -331,6 +333,10 @@ glib::wrapper! {
 impl PpsPageSelector {
     pub fn new() -> Self {
         glib::Object::builder().build()
+    }
+
+    pub fn begin_edit(&self) -> bool {
+        self.imp().begin_edit()
     }
 }
 

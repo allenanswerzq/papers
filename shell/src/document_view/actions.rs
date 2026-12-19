@@ -145,7 +145,7 @@ impl imp::PpsDocumentView {
                     #[weak(rename_to = obj)]
                     self,
                     move |_, _, _| {
-                        obj.page_selector.grab_focus();
+                        obj.page_selector.begin_edit();
                     }
                 ))
                 .build(),

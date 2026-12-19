@@ -22,7 +22,10 @@ image.symbolic-circular {
     padding: 3px;
 }
 
-pps-view:focus {
+pps-view:focus,
+pps-view:focus-visible,
+pps-view .document-page:focus,
+pps-view .document-page:focus-visible {
     outline: none;
 }
 
