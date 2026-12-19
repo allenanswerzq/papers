@@ -1629,7 +1629,7 @@ impl imp::PpsDocumentView {
     }
 
     fn toggle_bool_action(&self, name: &str) {
-        if !self.document_action_group.action_enabled(name) {
+        if !self.document_action_group.is_action_enabled(name) {
             return;
         }
         if let Some(current) = self
@@ -1711,7 +1711,10 @@ impl imp::PpsDocumentView {
                 self.model.set_page(new_page);
             }
             VimCommand::HistoryBack => {
-                if self.document_action_group.action_enabled("go-back-history") {
+                if self
+                    .document_action_group
+                    .is_action_enabled("go-back-history")
+                {
                     self.document_action_group
                         .activate_action("go-back-history", None);
                 }
@@ -1719,24 +1722,27 @@ impl imp::PpsDocumentView {
             VimCommand::HistoryForward => {
                 if self
                     .document_action_group
-                    .action_enabled("go-forward-history")
+                    .is_action_enabled("go-forward-history")
                 {
                     self.document_action_group
                         .activate_action("go-forward-history", None);
                 }
             }
             VimCommand::Find => {
-                if self.document_action_group.action_enabled("find") {
+                if self.document_action_group.is_action_enabled("find") {
                     self.document_action_group.activate_action("find", None);
                 }
             }
             VimCommand::FindNext => {
-                if self.document_action_group.action_enabled("find-next") {
+                if self.document_action_group.is_action_enabled("find-next") {
                     self.find_sidebar.next();
                 }
             }
             VimCommand::FindPrev => {
-                if self.document_action_group.action_enabled("find-previous") {
+                if self
+                    .document_action_group
+                    .is_action_enabled("find-previous")
+                {
                     self.find_sidebar.previous();
                 }
             }
