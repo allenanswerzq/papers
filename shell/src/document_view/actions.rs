@@ -1644,11 +1644,18 @@ impl imp::PpsDocumentView {
     pub(super) fn execute_vim_command(&self, cmd: VimCommand) {
         match cmd {
             VimCommand::Scroll(dir, count) => {
+                // PpsView maps directional arrow scrolling (and fit-page flips)
+                // to StepForward/StepBackward; StepDown/StepUp are reversed
+                // 1/10-step nudges and StepLeft/StepRight are ignored.
                 let (scroll_type, orientation) = match dir {
-                    ScrollDir::Down => (gtk::ScrollType::StepDown, gtk::Orientation::Vertical),
-                    ScrollDir::Up => (gtk::ScrollType::StepUp, gtk::Orientation::Vertical),
-                    ScrollDir::Left => (gtk::ScrollType::StepLeft, gtk::Orientation::Horizontal),
-                    ScrollDir::Right => (gtk::ScrollType::StepRight, gtk::Orientation::Horizontal),
+                    ScrollDir::Down => (gtk::ScrollType::StepForward, gtk::Orientation::Vertical),
+                    ScrollDir::Up => (gtk::ScrollType::StepBackward, gtk::Orientation::Vertical),
+                    ScrollDir::Left => {
+                        (gtk::ScrollType::StepBackward, gtk::Orientation::Horizontal)
+                    }
+                    ScrollDir::Right => {
+                        (gtk::ScrollType::StepForward, gtk::Orientation::Horizontal)
+                    }
                 };
                 for _ in 0..count.min(50) {
                     self.view.emit_scroll(scroll_type, orientation);
