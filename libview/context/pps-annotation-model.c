@@ -147,6 +147,14 @@ pps_annotation_model_set_pen_color (PpsAnnotationModel *model,
 	g_object_notify_by_pspec (G_OBJECT (model), model_properties[PROP_PEN_COLOR]);
 }
 
+/**
+ * pps_annotation_model_get_pen_color:
+ * @model: a #PpsAnnotationModel
+ *
+ * Gets the current pen color of the annotation model.
+ *
+ * Returns: (transfer none): the current pen #GdkRGBA
+ */
 GdkRGBA *
 pps_annotation_model_get_pen_color (PpsAnnotationModel *model)
 {
@@ -166,6 +174,14 @@ pps_annotation_model_set_highlight_color (PpsAnnotationModel *model,
 	g_object_notify_by_pspec (G_OBJECT (model), model_properties[PROP_HIGHLIGHT_COLOR]);
 }
 
+/**
+ * pps_annotation_model_get_highlight_color:
+ * @model: a #PpsAnnotationModel
+ *
+ * Gets the current highlight color of the annotation model.
+ *
+ * Returns: (transfer none): the current highlight #GdkRGBA
+ */
 GdkRGBA *
 pps_annotation_model_get_highlight_color (PpsAnnotationModel *model)
 {
@@ -185,6 +201,14 @@ pps_annotation_model_set_text_color (PpsAnnotationModel *model,
 	g_object_notify_by_pspec (G_OBJECT (model), model_properties[PROP_TEXT_COLOR]);
 }
 
+/**
+ * pps_annotation_model_get_text_color:
+ * @model: a #PpsAnnotationModel
+ *
+ * Gets the current text color of the annotation model.
+ *
+ * Returns: (transfer none): the current text #GdkRGBA
+ */
 GdkRGBA *
 pps_annotation_model_get_text_color (PpsAnnotationModel *model)
 {

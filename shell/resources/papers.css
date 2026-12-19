@@ -423,7 +423,9 @@ menubutton.folio-icon-btn > button {
     margin: 0;
     border-radius: var(--omarchy-ctrl-radius);
     color: var(--omarchy-secondary-fg);
-    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    border: none;
     box-shadow: none;
     -gtk-icon-size: 13px;
 }
@@ -436,6 +438,7 @@ menubutton.folio-icon-btn > button:hover {
 
 button.folio-icon-btn:checked,
 button.folio-icon-btn:active,
+button.folio-icon-btn.active,
 menubutton.folio-icon-btn > button:checked,
 menubutton.folio-icon-btn > button:active {
     background-color: var(--omarchy-accent-tint);
@@ -466,23 +469,8 @@ menubutton.folio-zoom-btn > button:active {
 }
 
 button.folio-help-btn {
-    min-width: 18px;
-    min-height: 18px;
-    padding: 0;
-    margin: 0 2px;
-    border-radius: 9999px;
-    font-size: var(--omarchy-font-size-xs);
+    font-size: var(--omarchy-font-size-sm);
     font-weight: 600;
-    color: var(--omarchy-muted);
-    background: transparent;
-    border: 1px solid var(--omarchy-hairline);
-    box-shadow: none;
-}
-
-button.folio-help-btn:hover {
-    color: var(--omarchy-fg);
-    border-color: var(--omarchy-secondary-fg);
-    background-color: var(--omarchy-hover);
 }
 
 .folio-pill {

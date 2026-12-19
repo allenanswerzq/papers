@@ -59,7 +59,7 @@ impl AnnotationModel {
     #[doc(alias = "highlight-color")]
     pub fn highlight_color(&self) -> Option<gdk::RGBA> {
         unsafe {
-            from_glib_full(ffi::pps_annotation_model_get_highlight_color(
+            from_glib_none(ffi::pps_annotation_model_get_highlight_color(
                 self.to_glib_none().0,
             ))
         }
@@ -77,7 +77,7 @@ impl AnnotationModel {
     #[doc(alias = "pen-color")]
     pub fn pen_color(&self) -> Option<gdk::RGBA> {
         unsafe {
-            from_glib_full(ffi::pps_annotation_model_get_pen_color(
+            from_glib_none(ffi::pps_annotation_model_get_pen_color(
                 self.to_glib_none().0,
             ))
         }
@@ -95,7 +95,7 @@ impl AnnotationModel {
     #[doc(alias = "text-color")]
     pub fn text_color(&self) -> Option<gdk::RGBA> {
         unsafe {
-            from_glib_full(ffi::pps_annotation_model_get_text_color(
+            from_glib_none(ffi::pps_annotation_model_get_text_color(
                 self.to_glib_none().0,
             ))
         }

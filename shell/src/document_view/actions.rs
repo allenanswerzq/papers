@@ -918,7 +918,8 @@ impl imp::PpsDocumentView {
 
     fn cmd_escape(&self) {
         if self.model.annotation_editing_state() != papers_view::AnnotationEditingState::NONE {
-            self.cmd_toggle_edit_mode();
+            self.model
+                .set_annotation_editing_state(papers_view::AnnotationEditingState::NONE);
         } else if self
             .sidebar_stack
             .visible_child()
