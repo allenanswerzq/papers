@@ -80,6 +80,8 @@ mod imp {
         pub(super) bar_at_bottom: Cell<bool>,
         pub(super) closing_window: Cell<bool>,
         pub(super) window_size_bound: Cell<bool>,
+        pub(super) night_mode: Cell<bool>,
+        pub(super) theme_listener_id: Cell<Option<u64>>,
 
         pub(super) vim_state: RefCell<VimState>,
         pub(super) vim_timeout: RefCell<Option<glib::SourceId>>,
@@ -120,14 +122,27 @@ mod imp {
             self.setup_actions();
             self.setup_vim_controller();
 
+            let night_mode = crate::omarchy_theme::is_dark();
+            self.night_mode.set(night_mode);
             self.append_tab(true);
 
-            let night_mode = self.settings.boolean("night-mode");
             self.obj()
                 .change_action_state("night-mode", &night_mode.into());
+
+            let listener_id = crate::omarchy_theme::connect_dark_mode_changed(glib::clone!(
+                #[weak(rename_to = obj)]
+                self,
+                move |dark| {
+                    obj.obj().change_action_state("night-mode", &dark.into());
+                }
+            ));
+            self.theme_listener_id.set(listener_id);
         }
 
         fn dispose(&self) {
+            if let Some(id) = self.theme_listener_id.take() {
+                crate::omarchy_theme::disconnect_dark_mode_changed(id);
+            }
             self.cancel_vim_timeout();
             self.default_settings.apply();
         }
@@ -300,7 +315,7 @@ mod imp {
         fn append_tab(&self, select: bool) -> PpsTab {
             let tab = PpsTab::new();
             tab.set_bar_at_bottom(self.bar_at_bottom.get());
-            tab.set_inverted_colors(self.settings.boolean("night-mode"));
+            tab.set_inverted_colors(self.night_mode.get());
 
             if let Some(state) = self.obj().action_state("fullscreen")
                 && state.get::<bool>().unwrap_or_default()
@@ -589,7 +604,7 @@ mod imp {
                 dest,
                 display_name,
                 edit_name,
-                self.settings.boolean("night-mode"),
+                self.night_mode.get(),
             );
             tab.focus_view();
         }
@@ -685,18 +700,14 @@ mod imp {
         }
 
         fn set_night_mode(&self, night_mode: bool) {
+            self.night_mode.set(night_mode);
+
             for tab in self.tabs.borrow().iter() {
                 tab.set_inverted_colors(night_mode);
             }
 
             if self.in_presentation.get() {
                 self.presentation.set_inverted_colors(night_mode);
-            }
-
-            crate::omarchy_theme::set_night_mode(night_mode);
-
-            if self.settings.boolean("night-mode") != night_mode {
-                let _ = self.settings.set_boolean("night-mode", night_mode);
             }
         }
 
@@ -950,22 +961,6 @@ mod imp {
 
             if !obj.is_fullscreen() {
                 obj.change_action_state("fullscreen", &false.into());
-            }
-        }
-
-        #[template_callback]
-        fn night_mode_changed(&self) {
-            let night_mode = self.settings.boolean("night-mode");
-
-            let current = self
-                .obj()
-                .action_state("night-mode")
-                .and_then(|v| v.get::<bool>())
-                .unwrap_or(false);
-
-            if night_mode != current {
-                self.obj()
-                    .change_action_state("night-mode", &night_mode.into());
             }
         }
 

@@ -30,11 +30,10 @@ mod imp {
         #[template_child]
         pub(super) error_alert: TemplateChild<adw::AlertDialog>,
         #[template_child]
-        pub(super) tab_settings: TemplateChild<gio::Settings>,
-        #[template_child]
         pub(super) tab_default_settings: TemplateChild<gio::Settings>,
 
         pub(super) mode: Cell<WindowRunMode>,
+        pub(super) night_mode: Cell<bool>,
         pub(super) display_name: RefCell<String>,
         pub(super) edit_name: RefCell<String>,
         pub(super) metadata: RefCell<Option<papers_view::Metadata>>,
@@ -534,6 +533,7 @@ mod imp {
             self.document_view.set_filenames(display_name, edit_name);
             self.document_view
                 .open_document(document, metadata, dest, WindowRunMode::Normal);
+            self.night_mode.set(night_mode);
             self.document_view.set_inverted_colors(night_mode);
             self.set_mode(WindowRunMode::Normal);
             self.obj().emit_by_name::<()>("title-changed", &[]);
@@ -614,8 +614,7 @@ mod imp {
                                 pending_mode,
                             );
 
-                            obj.document_view
-                                .set_inverted_colors(obj.tab_settings.boolean("night-mode"));
+                            obj.document_view.set_inverted_colors(obj.night_mode.get());
 
                             obj.set_mode(pending_mode);
 
@@ -895,6 +894,7 @@ impl PpsTab {
     }
 
     pub fn set_inverted_colors(&self, inverted: bool) {
+        self.imp().night_mode.set(inverted);
         self.imp().document_view.set_inverted_colors(inverted);
     }
 

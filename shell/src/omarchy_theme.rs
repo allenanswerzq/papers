@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::rc::Rc;
 use std::time::Duration;
 
 const TEXT_FLOOR: f64 = 4.5;
@@ -134,10 +135,14 @@ pub fn ensure_ratio(ink: Rgb, ground: Rgb, need: f64) -> Rgb {
     best
 }
 
+type DarkModeCallback = Rc<dyn Fn(bool)>;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Palette {
     pub colors: HashMap<String, Rgb>,
+    pub explicit_mode: Option<bool>,
     pub light: bool,
+    pub from_omarchy: bool,
 }
 
 fn strip_toml_comment(line: &str) -> &str {
@@ -154,8 +159,37 @@ fn strip_toml_comment(line: &str) -> &str {
     line
 }
 
+fn parse_mode_value(val: &str) -> Option<bool> {
+    if val.eq_ignore_ascii_case("light") {
+        Some(true)
+    } else if val.eq_ignore_ascii_case("dark") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn resolve_light_mode(
+    explicit_mode: Option<bool>,
+    has_light_marker: bool,
+    colors: &HashMap<String, Rgb>,
+) -> bool {
+    if let Some(light) = explicit_mode {
+        return light;
+    }
+    if has_light_marker {
+        return true;
+    }
+    colors
+        .get("background")
+        .or_else(|| colors.get("bg"))
+        .or_else(|| colors.get("color0"))
+        .is_some_and(|bg| bg.luminance() > MID_LUMINANCE)
+}
+
 pub fn parse_colors_toml(content: &str) -> Palette {
     let mut palette = Palette::default();
+    let mut legacy_mode = None;
 
     for raw_line in content.lines() {
         let line = strip_toml_comment(raw_line).trim();
@@ -175,7 +209,11 @@ pub fn parse_colors_toml(content: &str) -> Palette {
             .trim();
 
         if key == "mode" {
-            palette.light = unquoted.eq_ignore_ascii_case("light");
+            palette.explicit_mode = parse_mode_value(unquoted);
+            continue;
+        }
+        if key == "theme_type" {
+            legacy_mode = parse_mode_value(unquoted);
             continue;
         }
 
@@ -187,6 +225,11 @@ pub fn parse_colors_toml(content: &str) -> Palette {
             palette.colors.insert(key.to_string(), rgb);
         }
     }
+
+    if palette.explicit_mode.is_none() {
+        palette.explicit_mode = legacy_mode;
+    }
+    palette.light = resolve_light_mode(palette.explicit_mode, false, &palette.colors);
 
     palette
 }
@@ -222,7 +265,29 @@ pub fn parse_shell_text_scale(content: &str) -> Option<f64> {
     None
 }
 
-fn fallback_color(key: &str) -> Rgb {
+fn fallback_color(key: &str, light: bool) -> Rgb {
+    if light {
+        return match key {
+            "accent" => Rgb::new(0x1C, 0x71, 0xD8),
+            "background" => Rgb::new(0xFA, 0xFA, 0xFA),
+            "dark_background" => Rgb::new(0xEB, 0xEB, 0xED),
+            "darker_background" => Rgb::new(0xDF, 0xDF, 0xE3),
+            "lighter_background" => Rgb::new(0xFF, 0xFF, 0xFF),
+            "selection" => Rgb::new(0xCB, 0xD5, 0xE1),
+            "foreground" => Rgb::new(0x1E, 0x29, 0x3B),
+            "bright_foreground" => Rgb::new(0x0F, 0x17, 0x2A),
+            "muted" => Rgb::new(0x64, 0x74, 0x8B),
+            "red" => Rgb::new(0xE0, 0x1B, 0x24),
+            "yellow" => Rgb::new(0xC6, 0x7D, 0x00),
+            "green" => Rgb::new(0x26, 0xA2, 0x69),
+            "blue" => Rgb::new(0x1C, 0x71, 0xD8),
+            "magenta" => Rgb::new(0x81, 0x3D, 0x9C),
+            "cyan" => Rgb::new(0x02, 0x84, 0xC7),
+            "orange" => Rgb::new(0xE6, 0x61, 0x00),
+            _ => Rgb::new(0x66, 0x66, 0x66),
+        };
+    }
+
     match key {
         "accent" => Rgb::new(0xFF, 0xD6, 0x0A),
         "background" => Rgb::new(0x16, 0x16, 0x1A),
@@ -275,16 +340,24 @@ impl ResolvedTheme {
                 return rgb;
             }
             if key.ends_with("background")
-                && let Some(&bg) = palette.colors.get("background")
+                && let Some(&bg) = palette
+                    .colors
+                    .get("background")
+                    .or_else(|| palette.colors.get("bg"))
+                    .or_else(|| palette.colors.get("color0"))
             {
                 return bg;
             }
             if key.ends_with("foreground")
-                && let Some(&fg) = palette.colors.get("foreground")
+                && let Some(&fg) = palette
+                    .colors
+                    .get("foreground")
+                    .or_else(|| palette.colors.get("fg"))
+                    .or_else(|| palette.colors.get("color7"))
             {
                 return fg;
             }
-            fallback_color(key)
+            fallback_color(key, palette.light)
         };
 
         let bg = lookup("background");
@@ -331,7 +404,7 @@ impl ResolvedTheme {
             .copied()
             .unwrap_or_else(|| {
                 if palette.colors.is_empty() {
-                    fallback_color("muted")
+                    fallback_color("muted", palette.light)
                 } else {
                     secondary_fg
                 }
@@ -529,11 +602,39 @@ fn user_shell_toml() -> PathBuf {
     glib::user_config_dir().join("omarchy/shell.toml")
 }
 
-fn load_palette_from_disk(current_dir: &Path) -> Palette {
-    let path = current_dir.join("theme/colors.toml");
-    std::fs::read_to_string(path)
-        .map(|s| parse_colors_toml(&s))
-        .unwrap_or_default()
+fn load_palette_from_disk(current_dir: &Path) -> Option<Palette> {
+    let theme_dir = current_dir.join("theme");
+    let colors_path = theme_dir.join("colors.toml");
+    let has_light_marker = theme_dir.join("light.mode").exists();
+
+    match std::fs::read_to_string(&colors_path) {
+        Ok(content) => {
+            let mut palette = parse_colors_toml(&content);
+            palette.light =
+                resolve_light_mode(palette.explicit_mode, has_light_marker, &palette.colors);
+            palette.from_omarchy = true;
+            Some(palette)
+        }
+        Err(_) if has_light_marker => Some(Palette {
+            light: true,
+            from_omarchy: true,
+            ..Palette::default()
+        }),
+        Err(_) => None,
+    }
+}
+
+fn system_prefers_dark() -> bool {
+    gdk::Display::default()
+        .map(|display| adw::StyleManager::for_display(&display).is_dark())
+        .unwrap_or(false)
+}
+
+fn fallback_palette(system_dark: bool) -> Palette {
+    Palette {
+        light: !system_dark,
+        ..Palette::default()
+    }
 }
 
 fn load_text_scale_from_disk(current_dir: &Path) -> f64 {
@@ -566,39 +667,59 @@ fn query_hyprland_rounding() -> Option<u32> {
     Some((val as u32).min(24))
 }
 
+struct ApplyPlan {
+    provider: gtk::CssProvider,
+    css: String,
+    scheme: adw::ColorScheme,
+    notify_dark: Option<bool>,
+    listeners: Vec<DarkModeCallback>,
+}
+
 struct ThemeRuntime {
     provider: gtk::CssProvider,
     current_dir: PathBuf,
     palette: Palette,
     radius: u32,
     text_scale: f64,
-    night_mode: bool,
+    last_dark: bool,
     monitors: Vec<gio::FileMonitor>,
     debounce_source: Option<glib::SourceId>,
+    dark_listeners: Vec<(u64, DarkModeCallback)>,
+    next_listener_id: u64,
 }
 
 impl ThemeRuntime {
-    fn apply(&self) {
+    fn build_apply_plan(&mut self, notify_if_changed: bool) -> ApplyPlan {
         let resolved = ResolvedTheme::from_palette(&self.palette, self.radius, self.text_scale);
         let css = resolved.generate_css();
-        self.provider.load_from_string(&css);
+        let scheme = if !self.palette.from_omarchy {
+            adw::ColorScheme::Default
+        } else if resolved.light {
+            adw::ColorScheme::ForceLight
+        } else {
+            adw::ColorScheme::ForceDark
+        };
 
-        if let Some(display) = gdk::Display::default() {
-            let manager = adw::StyleManager::for_display(&display);
-            let scheme = if self.night_mode || !resolved.light {
-                adw::ColorScheme::ForceDark
-            } else {
-                adw::ColorScheme::ForceLight
-            };
-            manager.set_color_scheme(scheme);
+        let new_dark = !resolved.light;
+        let notify_dark = (notify_if_changed && new_dark != self.last_dark).then_some(new_dark);
+        self.last_dark = new_dark;
+
+        let listeners = if notify_dark.is_some() {
+            self.dark_listeners
+                .iter()
+                .map(|(_, cb)| Rc::clone(cb))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        ApplyPlan {
+            provider: self.provider.clone(),
+            css,
+            scheme,
+            notify_dark,
+            listeners,
         }
-    }
-
-    fn reload_from_disk(&mut self) {
-        self.palette = load_palette_from_disk(&self.current_dir);
-        self.text_scale = load_text_scale_from_disk(&self.current_dir);
-        self.rearm_monitors();
-        self.apply();
     }
 
     fn rearm_monitors(&mut self) {
@@ -617,8 +738,10 @@ impl ThemeRuntime {
             candidates.push(parent.to_path_buf());
         }
         candidates.push(self.current_dir.clone());
+        candidates.push(self.current_dir.join("theme.generation"));
         candidates.push(self.current_dir.join("theme"));
         candidates.push(self.current_dir.join("theme/colors.toml"));
+        candidates.push(self.current_dir.join("theme/light.mode"));
         candidates.push(self.current_dir.join("theme/shell.toml"));
 
         let user_shell = user_shell_toml();
@@ -657,6 +780,20 @@ impl ThemeRuntime {
     }
 }
 
+fn execute_apply_plan(plan: ApplyPlan) {
+    plan.provider.load_from_string(&plan.css);
+
+    if let Some(display) = gdk::Display::default() {
+        adw::StyleManager::for_display(&display).set_color_scheme(plan.scheme);
+    }
+
+    if let Some(dark) = plan.notify_dark {
+        for cb in plan.listeners {
+            cb(dark);
+        }
+    }
+}
+
 thread_local! {
     static THEME_RUNTIME: RefCell<Option<ThemeRuntime>> = const { RefCell::new(None) };
 }
@@ -672,27 +809,70 @@ fn schedule_reload() {
         }
         runtime.debounce_source = Some(glib::timeout_add_local_once(
             Duration::from_millis(DEBOUNCE_MS),
-            || {
-                THEME_RUNTIME.with(|cell| {
-                    if let Some(runtime) = cell.borrow_mut().as_mut() {
-                        runtime.debounce_source = None;
-                        runtime.reload_from_disk();
-                    }
-                });
-            },
+            reload_from_disk,
         ));
     });
 }
 
+fn reload_from_disk() {
+    let plan = THEME_RUNTIME.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let runtime = borrow.as_mut()?;
+        runtime.debounce_source = None;
+
+        match load_palette_from_disk(&runtime.current_dir) {
+            Some(palette) => runtime.palette = palette,
+            None if runtime.palette.from_omarchy => {
+                // omarchy-theme-set deletes theme/ right before moving next-theme/ into place.
+                if runtime.current_dir.join("next-theme").exists() {
+                    return None;
+                }
+                runtime.palette = load_palette_from_disk(&runtime.current_dir)
+                    .unwrap_or_else(|| fallback_palette(system_prefers_dark()));
+            }
+            None => runtime.palette = fallback_palette(system_prefers_dark()),
+        }
+
+        runtime.text_scale = load_text_scale_from_disk(&runtime.current_dir);
+        runtime.rearm_monitors();
+        Some(runtime.build_apply_plan(true))
+    });
+
+    if let Some(plan) = plan {
+        execute_apply_plan(plan);
+    }
+}
+
 fn update_radius_on_main_thread(new_radius: u32) {
-    THEME_RUNTIME.with(|cell| {
+    let plan = THEME_RUNTIME.with(|cell| {
         if let Some(runtime) = cell.borrow_mut().as_mut()
             && runtime.radius != new_radius
         {
             runtime.radius = new_radius;
-            runtime.apply();
+            return Some(runtime.build_apply_plan(false));
         }
+        None
     });
+
+    if let Some(plan) = plan {
+        execute_apply_plan(plan);
+    }
+}
+
+fn on_system_dark_changed(system_dark: bool) {
+    let plan = THEME_RUNTIME.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let runtime = borrow.as_mut()?;
+        if runtime.palette.from_omarchy || runtime.last_dark == system_dark {
+            return None;
+        }
+        runtime.palette.light = !system_dark;
+        Some(runtime.build_apply_plan(true))
+    });
+
+    if let Some(plan) = plan {
+        execute_apply_plan(plan);
+    }
 }
 
 fn spawn_hyprland_rounding_watcher() {
@@ -752,8 +932,11 @@ pub fn init() {
     );
 
     let current_dir = omarchy_current_dir();
-    let palette = load_palette_from_disk(&current_dir);
+    let style_manager = adw::StyleManager::for_display(&display);
+    let palette = load_palette_from_disk(&current_dir)
+        .unwrap_or_else(|| fallback_palette(style_manager.is_dark()));
     let text_scale = load_text_scale_from_disk(&current_dir);
+    let last_dark = !palette.light;
 
     let mut runtime = ThemeRuntime {
         provider,
@@ -761,26 +944,54 @@ pub fn init() {
         palette,
         radius: 0,
         text_scale,
-        night_mode: false,
+        last_dark,
         monitors: Vec::new(),
         debounce_source: None,
+        dark_listeners: Vec::new(),
+        next_listener_id: 0,
     };
 
     runtime.rearm_monitors();
-    runtime.apply();
+    let plan = runtime.build_apply_plan(false);
 
     THEME_RUNTIME.with(|cell| {
         *cell.borrow_mut() = Some(runtime);
     });
 
+    execute_apply_plan(plan);
+
+    style_manager.connect_dark_notify(|manager| {
+        on_system_dark_changed(manager.is_dark());
+    });
+
     spawn_hyprland_rounding_watcher();
 }
 
-pub fn set_night_mode(night_mode: bool) {
+pub fn is_dark() -> bool {
+    THEME_RUNTIME.with(|cell| {
+        if let Some(runtime) = cell.borrow().as_ref() {
+            runtime.last_dark
+        } else {
+            system_prefers_dark()
+        }
+    })
+}
+
+pub fn connect_dark_mode_changed<F: Fn(bool) + 'static>(cb: F) -> Option<u64> {
+    THEME_RUNTIME.with(|cell| {
+        let mut borrow = cell.borrow_mut();
+        let runtime = borrow.as_mut()?;
+        runtime.next_listener_id += 1;
+        let id = runtime.next_listener_id;
+        runtime.dark_listeners.push((id, Rc::new(cb)));
+        Some(id)
+    })
+}
+
+pub fn disconnect_dark_mode_changed(id: u64) {
     THEME_RUNTIME.with(|cell| {
         if let Some(runtime) = cell.borrow_mut().as_mut() {
-            runtime.night_mode = night_mode;
-            runtime.apply();
+            runtime.dark_listeners.retain(|(entry_id, _)| *entry_id != id);
         }
     });
 }
@@ -862,6 +1073,93 @@ mod tests {
         assert!(css.contains("--omarchy-blue: #e68e0d;"));
         assert!(css.contains("--omarchy-radius: 8px;"));
         assert!(css.contains("--omarchy-ctrl-radius: 6px;"));
+    }
+
+    #[test]
+    fn resolves_mode_precedence_and_luminance_fallback() {
+        let mode_beats_theme_type = r##"
+            mode = "dark"
+            theme_type = "light"
+            background = "#ffffff"
+        "##;
+        assert!(!parse_colors_toml(mode_beats_theme_type).light);
+
+        let legacy_theme_type = r##"
+            theme_type = "light"
+            background = "#121212"
+        "##;
+        assert!(parse_colors_toml(legacy_theme_type).light);
+
+        let luminance_light = r##"
+            background = "#f5f5f5"
+            foreground = "#1e293b"
+        "##;
+        assert!(parse_colors_toml(luminance_light).light);
+
+        let luminance_dark = r##"
+            background = "#1a1b26"
+            foreground = "#c0caf5"
+        "##;
+        assert!(!parse_colors_toml(luminance_dark).light);
+
+        let legacy_bg_alias = r##"
+            bg = "#fafafa"
+            fg = "#1e293b"
+        "##;
+        assert!(parse_colors_toml(legacy_bg_alias).light);
+    }
+
+    #[test]
+    fn loads_palette_from_disk_with_light_mode_marker() {
+        let unique = format!(
+            "papers-omarchy-theme-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let dir = std::env::temp_dir().join(unique);
+        let theme_dir = dir.join("theme");
+        std::fs::create_dir_all(&theme_dir).unwrap();
+
+        // Neither colors.toml nor light.mode -> None (non-Omarchy fallback).
+        assert!(load_palette_from_disk(&dir).is_none());
+
+        // light.mode marker alone -> light Omarchy palette.
+        std::fs::write(theme_dir.join("light.mode"), "").unwrap();
+        let marker_only = load_palette_from_disk(&dir).unwrap();
+        assert!(marker_only.from_omarchy);
+        assert!(marker_only.light);
+
+        // colors.toml without mode + light.mode -> light wins over dark bg.
+        std::fs::write(theme_dir.join("colors.toml"), "background = \"#121212\"\n").unwrap();
+        let with_marker = load_palette_from_disk(&dir).unwrap();
+        assert!(with_marker.from_omarchy);
+        assert!(with_marker.light);
+
+        // Explicit mode = "dark" overrides legacy light.mode marker.
+        std::fs::write(
+            theme_dir.join("colors.toml"),
+            "mode = \"dark\"\nbackground = \"#ffffff\"\n",
+        )
+        .unwrap();
+        let explicit_dark = load_palette_from_disk(&dir).unwrap();
+        assert!(explicit_dark.from_omarchy);
+        assert!(!explicit_dark.light);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn contrast_floors_hold_for_light_fallback_palette() {
+        let theme = ResolvedTheme::from_palette(&fallback_palette(false), 8, 1.0);
+        assert!(theme.light);
+        assert!(contrast_ratio(theme.muted, theme.bg) >= MUTED_FLOOR);
+        assert!(contrast_ratio(theme.surface_bg, theme.bg) >= SURFACE_FLOOR);
+        assert!(contrast_ratio(theme.surface_fg, theme.surface_bg) >= TEXT_FLOOR);
+        assert!(contrast_ratio(theme.secondary_fg, theme.bg) >= TEXT_FLOOR);
+        assert!(contrast_ratio(theme.badge_fg, theme.blue) >= TEXT_FLOOR);
     }
 }
 

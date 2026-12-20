@@ -4,7 +4,6 @@ using Gio 2.0;
 
 Gio.Settings settings {
   schema-id: "org.gnome.Papers";
-  changed::night-mode => $night_mode_changed() swapped;
 }
 
 Gio.Settings default_settings {
